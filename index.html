@@ -1,0 +1,3787 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>PROject</title>
+<!-- Minimal CEP bridge — calls window.__adobe_cep__ directly (no external CSInterface.js) -->
+<script>
+var SystemPath = {
+    USER_DATA: "userData",
+    COMMON_FILES: "commonFiles",
+    MY_DOCUMENTS: "myDocuments",
+    APPLICATION: "application",
+    EXTENSION: "extension",
+    HOST_APPLICATION: "hostApplication"
+};
+
+function CSInterface() {
+    var cep = window.__adobe_cep__;
+    if (cep) {
+        this.hostEnvironment = JSON.parse(cep.getHostEnvironment());
+    }
+}
+
+CSInterface.prototype.evalScript = function(script, callback) {
+    if (window.__adobe_cep__) {
+        window.__adobe_cep__.evalScript(script, callback || function(){});
+    } else if (callback) {
+        callback("EvalScript error.");
+    }
+};
+
+CSInterface.prototype.getSystemPath = function(pathType) {
+    if (!window.__adobe_cep__) return "";
+    var path = decodeURI(window.__adobe_cep__.getSystemPath(pathType));
+    if (navigator.userAgent.indexOf("Windows") >= 0) {
+        path = path.replace("file:///", "");
+    } else {
+        path = path.replace("file://", "");
+    }
+    return path;
+};
+
+CSInterface.prototype.addEventListener = function(type, listener, obj) {
+    if (window.__adobe_cep__) {
+        window.__adobe_cep__.addEventListener(type, listener, obj);
+    }
+};
+</script>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   PROJECT BROWSER v2.0 — AEViewer-inspired dark theme
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+    --bg:           #1e1e1e;
+    --bg-dark:      #181818;
+    --bg-darker:    #121212;
+    --bg-panel:     #1a1a1a;
+    --bg-card:      #252525;
+    --bg-input:     #2c2c2c;
+    --bg-hover:     #2a2a2a;
+    --bg-selected:  #1d3a5c;
+    --border:       #2e2e2e;
+    --border-light: #3a3a3a;
+    --accent:       #4a9eed;
+    --accent-dim:   #2d6fb5;
+    --accent-glow:  rgba(74,158,237,0.25);
+    --text:         #b0b0b0;
+    --text-dim:     #666666;
+    --text-bright:  #d4d4d4;
+    --danger:       #d44040;
+    --danger-dim:   #a03030;
+    --success:      #4caf50;
+    --warning:      #ff9800;
+
+    /* AE Label colors (indices 0-16) */
+    --label-0:  #808080;
+    --label-1:  #d43e3e;
+    --label-2:  #d4a03e;
+    --label-3:  #c8c878;
+    --label-4:  #a0b464;
+    --label-5:  #7878c8;
+    --label-6:  #c878a0;
+    --label-7:  #b4b478;
+    --label-8:  #3e7ec8;
+    --label-9:  #46b446;
+    --label-10: #b464b4;
+    --label-11: #d4783e;
+    --label-12: #7e5a3e;
+    --label-13: #c8508c;
+    --label-14: #3ec8c8;
+    --label-15: #c8a050;
+    --label-16: #507850;
+
+    --thumb-size: 160px;
+    --grid-gap: 8px;
+    --radius: 5px;
+    --font: "Segoe UI", Tahoma, sans-serif;
+    --font-mono: "Consolas", "Courier New", monospace;
+    --transition: 100ms ease;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font: 11px/1.4 var(--font);
+    -webkit-user-select: none;
+    user-select: none;
+    display: block;
+    height: 100%;
+}
+
+/* ─── Scrollbar ────────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #4a4a4a; }
+
+/* ─── Layout ───────────────────────────────────────────────────────────── */
+#app {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    position: fixed;
+}
+
+/* ─── Toolbar ──────────────────────────────────────────────────────────── */
+#toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    background: var(--bg-dark);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    min-height: 32px;
+}
+#toolbar button, #toolbar select {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font: 10px var(--font);
+    padding: 3px 8px;
+    border-radius: 2px;
+
+    transition: background var(--transition);
+    white-space: nowrap;
+}
+#toolbar button:hover, #toolbar select:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-light);
+}
+#toolbar button.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+#toolbar button.danger { color: var(--danger); }
+#toolbar button.danger:hover { background: var(--danger); color: #fff; }
+
+#searchBox {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font: 11px var(--font);
+    padding: 3px 8px 3px 24px;
+    border-radius: var(--radius);
+    width: 180px;
+    outline: none;
+    transition: border-color var(--transition);
+}
+#searchBox:focus { border-color: var(--accent); }
+
+.search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+.search-wrap::before {
+    content: "⌕";
+    position: absolute;
+    left: 7px;
+    font-size: 12px;
+    color: var(--text-dim);
+    pointer-events: none;
+}
+
+.toolbar-sep {
+    width: 1px;
+    height: 20px;
+    background: var(--border);
+    margin: 0 2px;
+}
+
+.toolbar-spacer { flex: 1; }
+
+/* ─── Filter Chips ─────────────────────────────────────────────────────── */
+#filterBar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    background: var(--bg-dark);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    min-height: 26px;
+}
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 8px;
+    border-radius: 2px;
+    font-size: 10px;
+
+    border: 1px solid var(--border);
+    background: var(--bg-input);
+    color: var(--text-dim);
+    transition: all var(--transition);
+}
+.chip:hover { border-color: var(--border-light); color: var(--text); }
+.chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip .count {
+    background: rgba(255,255,255,0.15);
+    padding: 0 4px;
+    border-radius: 8px;
+    font-size: 9px;
+}
+.chip.active .count { background: rgba(255,255,255,0.25); }
+
+.chip-folder {
+    background: transparent;
+    border-color: #c8a050;
+    color: #c8a050;
+}
+.chip-folder.active {
+    background: #c8a050;
+    color: #1a1a1a;
+}
+
+/* ─── Folder Navigator Dropdown ───────────────────────────────────────── */
+#folderNavDropdown {
+    position: absolute;
+    background: #222;
+    border: 1px solid #3a3a3a;
+    border-radius: 4px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+    min-width: 200px;
+    padding: 4px 0;
+    z-index: 9998;
+    display: none;
+    overflow: visible;
+}
+#folderNavDropdown.visible { display: block; }
+
+.folder-nav-item {
+    padding: 5px 12px;
+    font-size: 11px;
+    color: var(--text);
+
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 60ms;
+}
+.folder-nav-item:hover { background: var(--accent); color: #fff; }
+.folder-nav-item .fnav-icon { font-size: 13px; }
+.folder-nav-item .fnav-count {
+    margin-left: auto;
+    font-size: 9px;
+    color: var(--text-dim);
+}
+.folder-nav-item:hover .fnav-count { color: rgba(255,255,255,0.6); }
+.folder-nav-item .fnav-arrow {
+    margin-left: auto;
+    font-size: 9px;
+    color: var(--text-dim);
+}
+.folder-nav-item:hover .fnav-arrow { color: rgba(255,255,255,0.6); }
+.folder-nav-item.fnav-has-children { position: relative; }
+
+/* Cascading submenu */
+.fnav-submenu {
+    position: absolute;
+    left: 100%;
+    top: 0;
+    background: #222;
+    border: 1px solid #3a3a3a;
+    border-radius: 4px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+    min-width: 180px;
+    padding: 4px 0;
+    display: none;
+    z-index: 10000;
+}
+.fnav-submenu.visible { display: block; }
+.folder-nav-sep {
+    height: 1px;
+    background: #333;
+    margin: 4px 8px;
+}
+
+/* ─── Blank Area Context Menu ─────────────────────────────────────────── */
+#blankContextMenu {
+    position: fixed;
+    background: #222;
+    border: 1px solid #3a3a3a;
+    border-radius: 4px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+    min-width: 180px;
+    padding: 4px 0;
+    z-index: 9999;
+    display: none;
+    font-size: 11px;
+}
+#blankContextMenu.visible { display: block; }
+
+/* ─── Stats bar ────────────────────────────────────────────────────────── */
+#statsBar {
+    padding: 2px 8px;
+    background: var(--bg-dark);
+    border-bottom: 1px solid var(--border);
+    font-size: 10px;
+    color: var(--text-dim);
+    flex-shrink: 0;
+}
+
+/* ─── Action Bar ───────────────────────────────────────────────────────── */
+#actionBar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    background: var(--bg-dark);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+#actionBar button {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font: 10px var(--font);
+    padding: 2px 10px;
+    border-radius: 2px;
+
+    transition: all var(--transition);
+}
+#actionBar button:hover { background: var(--bg-hover); border-color: var(--border-light); }
+#actionBar button.accent { border-color: var(--accent-dim); color: var(--accent); }
+#actionBar button.accent:hover { background: var(--accent); color: #fff; }
+#actionBar button.danger { color: var(--danger); }
+#actionBar button.danger:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
+
+/* ─── Main Content ─────────────────────────────────────────────────────── */
+#mainArea {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+}
+
+#gridWrap {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px;
+    min-height: 0;
+}
+
+#grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--thumb-size), 1fr));
+    gap: var(--grid-gap);
+    align-content: start;
+}
+
+/* ─── Thumbnail Cards ──────────────────────────────────────────────────── */
+.card {
+    position: relative;
+    border-radius: var(--radius);
+    overflow: hidden;
+
+    border: 2px solid transparent;
+    transition: border-color 80ms;
+    background: var(--bg-card);
+    -webkit-user-drag: element;
+}
+.card:hover { border-color: #3a3a3a; }
+.card.selected {
+    border-color: var(--accent);
+}
+.card.multi-selected {
+    border-color: var(--accent-dim);
+}
+
+.card-thumb {
+    width: 100%;
+    aspect-ratio: 16/9;
+    background: #1a1a1a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+}
+.card-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.card-thumb video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Type badge — bottom-right pill like AEViewer */
+.card-badge {
+    position: absolute;
+    bottom: 4px;
+    right: 4px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 8px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    line-height: 14px;
+}
+.badge-img    { background: #2e7d32; color: #fff; }
+.badge-video  { background: #1565c0; color: #fff; }
+.badge-audio  { background: #e65100; color: #fff; }
+.badge-comp   { background: #7b1fa2; color: #fff; }
+.badge-solid  { background: #546e7a; color: #fff; }
+.badge-folder { background: #c8a050; color: #1a1a1a; }
+
+/* Duration overlay — bottom-left */
+.card-duration {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    background: rgba(0,0,0,0.7);
+    color: #ccc;
+    font-size: 9px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-family: var(--font-mono);
+}
+
+/* Dimensions overlay — hidden by default, shown on hover */
+.card-dims {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    background: rgba(0,0,0,0.6);
+    color: #999;
+    font-size: 8px;
+    padding: 1px 3px;
+    border-radius: 2px;
+    opacity: 0;
+    transition: opacity 150ms;
+}
+.card:hover .card-dims { opacity: 1; }
+
+/* Label dot — top-right */
+.card-label {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1px solid rgba(0,0,0,0.4);
+}
+
+/* Pending thumbnail (awaiting AE render) */
+.thumb-pending {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    background: #1a1a1a;
+}
+
+/* Card name — clean, dimmer */
+.card-name {
+    padding: 4px 6px 5px;
+    font-size: 10px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background: var(--bg-card);
+    transition: background 100ms;
+}
+.card.selected .card-name:hover,
+.card.multi-selected .card-name:hover {
+    background: #333;
+}
+
+/* Audio card — waveform canvas */
+.audio-waveform {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+.audio-placeholder {
+    font-size: 32px;
+    color: #444;
+}
+.audio-hover {
+    display: none;
+}
+
+/* Folder card — full-frame SVG folder icon */
+.folder-svg-bg {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.folder-svg-bg svg {
+    width: 70%;
+    height: 70%;
+    opacity: 0.3;
+    transition: opacity 150ms;
+}
+.card:hover .folder-svg-bg svg { opacity: 0.4; }
+
+/* Small preview thumbnail in corner of folder */
+.folder-preview-thumb {
+    position: absolute;
+    bottom: 5px;
+    right: 5px;
+    width: 36%;
+    height: 50%;
+    border-radius: 3px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.1);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+}
+.folder-preview-thumb img,
+.folder-preview-thumb video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Item count badge on folder */
+.folder-count-badge {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    background: rgba(0,0,0,0.6);
+    color: #999;
+    font-size: 9px;
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-family: var(--font-mono);
+}
+
+/* Solid card */
+.solid-swatch {
+    width: 55%;
+    height: 55%;
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.08);
+}
+
+/* Comp card */
+.comp-placeholder {
+    font-size: 24px;
+    color: #7b1fa2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+.comp-placeholder .comp-info {
+    font-size: 8px;
+    color: #555;
+}
+
+/* ─── Detail Panel (bottom) ────────────────────────────────────────────── */
+#detailPanel {
+    border-top: 1px solid var(--border);
+    background: var(--bg-dark);
+    padding: 6px 10px;
+    flex-shrink: 0;
+    display: none;
+    max-height: 120px;
+    overflow-y: auto;
+}
+#detailPanel.visible { display: flex; gap: 20px; }
+
+.detail-section {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.detail-section .detail-label {
+    font-size: 9px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+.detail-section .detail-value {
+    font-size: 11px;
+    color: var(--text-bright);
+    font-family: var(--font-mono);
+}
+.detail-section .detail-value.path {
+    font-size: 9px;
+    color: var(--text-dim);
+    max-width: 500px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ─── Context Menu ─────────────────────────────────────────────────────── */
+#contextMenu {
+    position: fixed;
+    background: #222222;
+    border: 1px solid #3a3a3a;
+    border-radius: var(--radius);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+    min-width: 200px;
+    padding: 4px 0;
+    z-index: 9999;
+    display: none;
+    font-size: 11px;
+}
+#contextMenu.visible { display: block; }
+
+.ctx-item {
+    padding: 5px 16px 5px 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 60ms;
+    color: var(--text);
+}
+.ctx-item:hover { background: var(--accent); color: #fff; }
+.ctx-item.disabled { color: var(--text-dim); pointer-events: none; }
+.ctx-sep {
+    height: 1px;
+    background: var(--border);
+    margin: 4px 8px;
+}
+.ctx-item .ctx-icon { width: 14px; text-align: center; font-size: 10px; }
+.ctx-item .ctx-shortcut { margin-left: auto; font-size: 9px; color: var(--text-dim); }
+.ctx-item:hover .ctx-shortcut { color: rgba(255,255,255,0.6); }
+
+/* Submenu for label colors */
+.ctx-submenu {
+    position: relative;
+}
+.ctx-submenu-items {
+    position: absolute;
+    left: 100%;
+    top: -4px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    padding: 6px;
+    display: none;
+    min-width: 140px;
+}
+.ctx-submenu:hover .ctx-submenu-items { display: block; }
+
+.label-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 3px;
+}
+.label-swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: border-color 80ms, transform 80ms;
+}
+.label-swatch:hover {
+    border-color: #fff;
+    transform: scale(1.15);
+}
+.label-swatch.current {
+    border-color: var(--accent);
+}
+
+/* Interpret Footage submenu */
+.ctx-submenu-items.interpret {
+    min-width: 180px;
+    padding: 4px 0;
+}
+
+/* ─── Rename Overlay ───────────────────────────────────────────────────── */
+.rename-input {
+    background: var(--bg-input);
+    border: 1px solid var(--accent);
+    color: var(--text-bright);
+    font: 10px var(--font);
+    padding: 2px 4px;
+    width: 100%;
+    outline: none;
+    border-radius: 2px;
+}
+
+/* ─── Dialog Overlays ──────────────────────────────────────────────────── */
+.dialog-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+}
+.dialog {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    padding: 16px;
+    min-width: 300px;
+    max-width: 600px;
+}
+.dialog h3 {
+    margin: 0 0 12px 0;
+    font-size: 13px;
+    color: var(--text-bright);
+    font-weight: 600;
+}
+.dialog label {
+    display: block;
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-bottom: 3px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+.dialog input[type="text"], .dialog input[type="number"], .dialog select {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font: 11px var(--font);
+    padding: 4px 8px;
+    border-radius: var(--radius);
+    width: 100%;
+    margin-bottom: 10px;
+    outline: none;
+}
+.dialog input[type="text"]:focus, .dialog input[type="number"]:focus, .dialog select:focus { border-color: var(--accent); }
+.dialog-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+}
+.dialog-buttons button {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font: 11px var(--font);
+    padding: 5px 16px;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+.dialog-buttons button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+.dialog-buttons button:hover { opacity: 0.85; }
+
+/* Settings dialog */
+.settings-presets-list {
+    max-height: 180px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: #1a1a1a;
+    margin-bottom: 4px;
+}
+.settings-preset-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-bottom: 1px solid #2a2a2a;
+    font-size: 11px;
+}
+.settings-preset-row:last-child { border-bottom: none; }
+.settings-preset-row .sp-name {
+    font-weight: 600;
+    color: var(--text-bright);
+    min-width: 80px;
+}
+.settings-preset-row .sp-folders {
+    flex: 1;
+    color: var(--text-dim);
+    font-size: 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.settings-preset-row .sp-actions {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+.sp-btn {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font: 9px var(--font);
+    padding: 2px 6px;
+    border-radius: 2px;
+
+}
+.sp-btn:hover { border-color: var(--accent); }
+.sp-btn.sp-danger:hover { border-color: var(--danger); color: var(--danger); }
+.sp-default-badge {
+    font-size: 8px;
+    background: var(--accent);
+    color: #fff;
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-weight: 700;
+}
+.settings-sep {
+    height: 1px;
+    background: var(--border);
+    margin: 12px 0;
+}
+.settings-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 2px 0;
+    font-size: 11px;
+    color: var(--text);
+}
+.settings-checkbox input[type="checkbox"] {
+    flex-shrink: 0;
+    margin: 0;
+}
+
+/* ─── Status/Debug bar ─────────────────────────────────────────────────── */
+#statusBar {
+    padding: 3px 10px;
+    background: var(--bg-darker);
+    border-top: 1px solid var(--border);
+    font-size: 9px;
+    color: var(--text-dim);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 24px;
+}
+#statusBar .status-error { color: var(--danger); }
+#statusBar .status-ok { color: var(--success); }
+.status-spacer { flex: 1; }
+
+/* Thumbnail size slider */
+#thumbSlider {
+    -webkit-appearance: none;
+    width: 100px;
+    height: 3px;
+    background: #3a3a3a;
+    border-radius: 2px;
+    outline: none;
+
+}
+#thumbSlider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #888;
+
+    transition: background 100ms;
+}
+#thumbSlider::-webkit-slider-thumb:hover {
+    background: var(--accent);
+}
+
+/* ─── Loading Spinner ──────────────────────────────────────────────────── */
+.spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+    margin: auto;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#loadingOverlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(26,26,26,0.8);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    z-index: 100;
+    font-size: 11px;
+    color: var(--text-dim);
+}
+#loadingOverlay.hidden { display: none; }
+
+/* ─── Empty State ──────────────────────────────────────────────────────── */
+#emptyState {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+    color: var(--text-dim);
+    gap: 8px;
+}
+#emptyState.visible { display: flex; }
+#emptyState .empty-icon { font-size: 36px; opacity: 0.4; }
+#emptyState .empty-text { font-size: 12px; }
+#emptyState button {
+    margin-top: 8px;
+    background: var(--accent);
+    border: none;
+    color: #fff;
+    font: 11px var(--font);
+    padding: 6px 16px;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+/* ─── Up Level Card ───────────────────────────────────────────────────── */
+.card-up-level {
+
+    opacity: 0.5;
+    transition: opacity 150ms;
+}
+.card-up-level:hover {
+    opacity: 1;
+    border-color: var(--border-light);
+}
+.card-up-level .up-arrow {
+    font-size: 36px;
+    color: var(--text-dim);
+    transition: color 150ms, transform 150ms;
+    line-height: 1;
+}
+.card-up-level:hover .up-arrow {
+    color: var(--accent);
+    transform: translateY(-3px);
+}
+
+/* ─── Drag & Drop (folder moves only) ─────────────────────────────────── */
+.card.dragging {
+    opacity: 0.4;
+    border-color: var(--accent);
+}
+.card.drag-over {
+    border-color: var(--accent);
+    background: var(--bg-selected);
+}
+
+/* ─── Rubber Band Selection ───────────────────────────────────────────── */
+#selectionRect {
+    position: fixed;
+    border: 1px solid var(--accent);
+    background: rgba(45,140,235,0.12);
+    pointer-events: none;
+    z-index: 200;
+    display: none;
+}
+#selectionRect.visible { display: block; }
+/* ─── Project Settings Bar ────────────────────────────────────────────── */
+#projectSettingsBar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 8px;
+    background: var(--bg-darker);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+    min-height: 28px;
+    font-size: 10px;
+    color: var(--text-dim);
+}
+#projectSettingsBar .ps-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+#projectSettingsBar .ps-label {
+    color: var(--text-dim);
+}
+#projectSettingsBar .ps-value {
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 10px;
+}
+#projectSettingsBar select {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font: 10px var(--font);
+    padding: 2px 4px;
+    border-radius: 2px;
+    cursor: pointer;
+}
+#projectSettingsBar button {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font: 10px var(--font);
+    padding: 2px 8px;
+    border-radius: 2px;
+    cursor: pointer;
+    line-height: 1;
+}
+#projectSettingsBar button:hover, #projectSettingsBar select:hover {
+    border-color: var(--border-light);
+}
+#projectSettingsBar #btnProjectSettings {
+    font-size: 18px;
+    padding: 1px 6px;
+    line-height: 1;
+}
+#projectSettingsBar .ps-clickable {
+
+    padding: 1px 4px;
+    border-radius: 2px;
+    transition: background 100ms;
+}
+#projectSettingsBar .ps-clickable:hover {
+    background: var(--bg-hover);
+}
+
+</style>
+</head>
+<body oncontextmenu="return false">
+
+<div id="app">
+    <!-- Toolbar -->
+    <div id="toolbar">
+        <button id="btnSettings" title="PROject Settings">⚙</button>
+        <button id="btnRefresh" title="Refresh project scan">⟳ Refresh</button>
+        <button id="btnImport" title="Import file">Import</button>
+        <div class="toolbar-sep"></div>
+        <div class="search-wrap">
+            <input type="text" id="searchBox" placeholder="Search…" spellcheck="false">
+        </div>
+        <div class="toolbar-sep"></div>
+        <select id="sortSelect" title="Sort by">
+            <option value="name-asc">Name A→Z</option>
+            <option value="name-desc">Name Z→A</option>
+            <option value="type">Type</option>
+            <option value="label">Label</option>
+        </select>
+        <div class="toolbar-spacer"></div>
+        <button id="btnNewFolder" title="New folder">+ Folder</button>
+        <button id="btnNewComp" title="New composition">+ Comp</button>
+        <button id="btnRenderComps" title="Render selected comps">Render</button>
+    </div>
+
+    <!-- Filter Chips -->
+    <div id="filterBar">
+        <!-- Type filters -->
+        <span class="chip active" data-filter="all">All <span class="count" id="countAll">0</span></span>
+        <span class="chip" data-filter="image">IMG</span>
+        <span class="chip" data-filter="video">VIDEO</span>
+        <span class="chip" data-filter="audio">AUDIO</span>
+        <span class="chip" data-filter="comp">COMP</span>
+        <span class="chip" data-filter="solid">Solids</span>
+        <div class="toolbar-sep" style="margin:0 4px"></div>
+        <!-- Folder navigation: dropdown + Root chip + folder chips -->
+        <span class="chip chip-folder" id="folderNavBtn" title="Browse folder structure">📁 ▾</span>
+        <span class="chip chip-folder" id="rootChip" style="display:none">Root</span>
+        <span id="folderChipsArea"></span>
+    </div>
+
+    <!-- Folder navigator dropdown -->
+    <div id="folderNavDropdown">
+        <div id="folderNavList"></div>
+    </div>
+
+    <!-- Stats -->
+    <div id="statsBar">Loading project…</div>
+
+    <!-- Action Bar -->
+    <div id="actionBar">
+        <button class="accent" id="btnAddToComp" title="Add selected to active comp (stacked)">+ Comp</button>
+        <button class="accent" id="btnAddSequential" title="Add selected sequentially to timeline">+ Sequential</button>
+        <button id="btnReveal">Reveal</button>
+        <button id="btnReplace">Replace</button>
+        <button class="danger" id="btnDelete">Delete</button>
+    </div>
+
+    <!-- Main Grid Area -->
+    <div id="mainArea" style="position:relative">
+        <div id="loadingOverlay" class="hidden">
+            <div class="spinner"></div>
+            <span>Scanning project…</span>
+        </div>
+        <div id="emptyState">
+            <div class="empty-icon">📂</div>
+            <div class="empty-text">No items found</div>
+            <button id="btnEmptyRefresh">Refresh</button>
+        </div>
+        <div id="gridWrap">
+            <div id="grid"></div>
+        </div>
+    </div>
+
+    <!-- Detail Panel -->
+    <div id="detailPanel">
+        <div class="detail-section">
+            <span class="detail-label">Name</span>
+            <span class="detail-value" id="detName">—</span>
+        </div>
+        <div class="detail-section">
+            <span class="detail-label">Type</span>
+            <span class="detail-value" id="detType">—</span>
+        </div>
+        <div class="detail-section">
+            <span class="detail-label">Dimensions</span>
+            <span class="detail-value" id="detDims">—</span>
+        </div>
+        <div class="detail-section">
+            <span class="detail-label">Duration</span>
+            <span class="detail-value" id="detDuration">—</span>
+        </div>
+        <div class="detail-section">
+            <span class="detail-label">Frame Rate</span>
+            <span class="detail-value" id="detFPS">—</span>
+        </div>
+        <div class="detail-section">
+            <span class="detail-label">Alpha</span>
+            <span class="detail-value" id="detAlpha">—</span>
+        </div>
+        <div class="detail-section">
+            <span class="detail-label">Path</span>
+            <span class="detail-value path" id="detPath" title="">—</span>
+        </div>
+        <div class="detail-section">
+            <span class="detail-label">Used In</span>
+            <span class="detail-value" id="detUsedIn">—</span>
+        </div>
+    </div>
+
+    <!-- Project Settings Bar -->
+    <div id="projectSettingsBar">
+        <div class="ps-item">
+            <button id="btnProjectSettings" title="Project Settings (Ctrl+Alt+Shift+K)">⚙</button>
+        </div>
+        <div class="ps-item">
+            <span class="ps-label">Depth:</span>
+            <select id="psBitDepth" title="Bits per channel — Alt+click to cycle">
+                <option value="8">8 bpc</option>
+                <option value="16">16 bpc</option>
+                <option value="32">32 bpc (float)</option>
+            </select>
+        </div>
+        <div class="ps-item ps-clickable" id="psColorSpaceWrap" title="Click to open Project Settings">
+            <span class="ps-label">Color:</span>
+            <span class="ps-value" id="psColorSpace">—</span>
+        </div>
+        <div class="ps-item ps-clickable" id="psLinearWrap" title="Click to open Project Settings">
+            <span class="ps-label">Linear:</span>
+            <span class="ps-value" id="psLinearBlending">—</span>
+        </div>
+        <div class="ps-item" style="margin-left:auto">
+            <button id="btnNewFolder2" title="New folder">+ Folder</button>
+            <button id="btnNewComp2" title="New composition">+ Comp</button>
+        </div>
+    </div>
+
+    <!-- Status Bar -->
+    <div id="statusBar">
+        <span style="color:#666">PROject v5.6</span>
+        <span id="statusText">Ready</span>
+        <div class="status-spacer"></div>
+        <input type="range" id="thumbSlider" min="80" max="350" value="160" title="Thumbnail size">
+    </div>
+</div>
+
+<!-- Context Menu -->
+<div id="contextMenu">
+    <div class="ctx-item" data-action="open">
+        <span class="ctx-icon">▶</span> Open in Viewer
+    </div>
+    <div class="ctx-item" data-action="addToComp">
+        <span class="ctx-icon">+</span> Add to Composition
+    </div>
+    <div class="ctx-item" data-action="addSequential">
+        <span class="ctx-icon">▸▸</span> Add Sequential to Timeline
+    </div>
+    <div class="ctx-item" data-action="createCompFrom">
+        <span class="ctx-icon">⊞</span> Create Comp from Selection
+    </div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-action="rename">
+        <span class="ctx-icon">✎</span> Rename <span class="ctx-shortcut">F2</span>
+    </div>
+    <div class="ctx-submenu">
+        <div class="ctx-item">
+            <span class="ctx-icon">●</span> Label Color <span class="ctx-shortcut">▸</span>
+        </div>
+        <div class="ctx-submenu-items">
+            <div class="label-grid" id="labelGrid"></div>
+        </div>
+    </div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-submenu">
+        <div class="ctx-item" data-action="interpret">
+            <span class="ctx-icon">⚙</span> Interpret Footage <span class="ctx-shortcut">▸</span>
+        </div>
+        <div class="ctx-submenu-items interpret" id="interpretMenu">
+            <div class="ctx-item" data-action="alpha-ignore">Alpha: Ignore</div>
+            <div class="ctx-item" data-action="alpha-straight">Alpha: Straight</div>
+            <div class="ctx-item" data-action="alpha-premul">Alpha: Premultiplied</div>
+            <div class="ctx-sep"></div>
+            <div class="ctx-item" data-action="field-off">Fields: Off</div>
+            <div class="ctx-item" data-action="field-upper">Fields: Upper First</div>
+            <div class="ctx-item" data-action="field-lower">Fields: Lower First</div>
+            <div class="ctx-sep"></div>
+            <div class="ctx-item" data-action="conform-fps">Conform Frame Rate…</div>
+        </div>
+    </div>
+    <div class="ctx-item" data-action="setProxy">
+        <span class="ctx-icon">◫</span> Set Proxy…
+    </div>
+    <div class="ctx-item" data-action="removeProxy">
+        <span class="ctx-icon">◻</span> Remove Proxy
+    </div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-action="reload">
+        <span class="ctx-icon">⟳</span> Reload Footage
+    </div>
+    <div class="ctx-item" data-action="replaceFootage">
+        <span class="ctx-icon">⇄</span> Replace Footage…
+    </div>
+    <div class="ctx-item" data-action="reveal">
+        <span class="ctx-icon">📁</span> Reveal in Explorer
+    </div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-submenu">
+        <div class="ctx-item">
+            <span class="ctx-icon">📂</span> Move to Folder <span class="ctx-shortcut">▸</span>
+        </div>
+        <div class="ctx-submenu-items" id="moveToFolderMenu">
+            <!-- Populated dynamically -->
+        </div>
+    </div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-action="compSettings">
+        <span class="ctx-icon">⚙</span> Composition Settings…
+    </div>
+    <div class="ctx-item" data-action="addToRenderQueue">
+        <span class="ctx-icon">🎞</span> Add to Render Queue
+    </div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item danger" data-action="delete">
+        <span class="ctx-icon">✕</span> Delete <span class="ctx-shortcut">Del</span>
+    </div>
+</div>
+
+<!-- Dialog container (for modal popups) -->
+<div id="dialogContainer"></div>
+
+<!-- Blank area context menu (matches AE's native right-click on blank space) -->
+<div id="blankContextMenu">
+    <div class="ctx-item" data-baction="newComp">
+        <span class="ctx-icon">⊞</span> New Composition
+    </div>
+    <div class="ctx-item" data-baction="newFolder">
+        <span class="ctx-icon">📁</span> New Folder
+    </div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-baction="newSolid">
+        <span class="ctx-icon">■</span> New Solid…
+    </div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-baction="import">
+        <span class="ctx-icon">↓</span> Import File…
+    </div>
+    <div class="ctx-item" data-baction="importMultiple">
+        <span class="ctx-icon">↓</span> Import Multiple Files…
+    </div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-baction="projectSettings">
+        <span class="ctx-icon">⚙</span> Project Settings…
+    </div>
+</div>
+
+<!-- Rubber band selection rectangle -->
+<div id="selectionRect"></div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════════
+   PROject v5.6 — Panel Logic
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+// ─── CEP / CSInterface Bridge ──────────────────────────────────────────────
+var cs;
+var JSX_LOADED = false;
+
+function initCSInterface() {
+    try {
+        cs = new CSInterface();
+        log("CSInterface created, appName: " + cs.hostEnvironment.appName);
+        return true;
+    } catch (e) {
+        log("CSInterface not available (outside AE?): " + e.message, true);
+        return false;
+    }
+}
+
+function loadJSX(callback) {
+    if (!cs) { callback(false); return; }
+    var extPath = cs.getSystemPath(SystemPath.EXTENSION);
+    var jsxPath = extPath + "/hostPB.jsx";
+    log("Loading JSX from: " + jsxPath);
+
+    // Read and eval the JSX file to avoid AE caching
+    var loadScript =
+        'var f = new File("' + jsxPath.replace(/\\/g, "/") + '");' +
+        'if (f.open("r")) { var code = f.read(); f.close(); eval(code); } else { "LOAD_FAILED"; }';
+
+    cs.evalScript(loadScript, function(result) {
+        if (result && result.indexOf("LOAD_FAILED") === -1) {
+            JSX_LOADED = true;
+            log("JSX loaded: " + result, false, true);
+            callback(true);
+        } else {
+            log("JSX load failed: " + result, true);
+            callback(false);
+        }
+    });
+}
+
+function jsx(expr, callback) {
+    if (!cs || !JSX_LOADED) {
+        log("jsx() called but not ready", true);
+        if (callback) callback(null);
+        return;
+    }
+    cs.evalScript(expr, function(raw) {
+        if (!raw || raw === "EvalScript error." || raw === "undefined") {
+            log("JSX error: " + expr.substring(0, 80), true);
+            if (callback) callback(null);
+            return;
+        }
+        try {
+            var parsed = JSON.parse(raw);
+            if (!parsed.ok) {
+                // Don't spam the status bar with skip messages
+                if (parsed.error && parsed.error.indexOf("skip:") !== 0) {
+                    log("JSX error: " + (parsed.error || "Unknown"), true);
+                }
+                if (callback) callback(null, parsed.error || "Unknown");
+            } else {
+                if (callback) callback(parsed.data);
+            }
+        } catch (e) {
+            log("JSON parse error: " + e.message + " | raw: " + raw.substring(0, 100), true);
+            if (callback) callback(null, "parse error");
+        }
+    });
+}
+
+// ─── State ─────────────────────────────────────────────────────────────────
+var STATE = {
+    items: [],
+    folders: [],
+    filteredItems: [],
+    selectedId: null,
+    selectedIds: [],    // multi-select
+    currentFilter: "all",
+    currentFolder: null,  // null = all, 0 = root, or folder ID
+    searchQuery: "",
+    sortBy: "name-asc",
+    thumbSize: 160,
+    projectName: "",
+    scanRetryCount: 0,
+    maxRetries: 5,
+    retryDelay: 1500,
+    dragIds: null,
+    droppedInPanel: false,
+    defaultPresetApplied: false
+};
+
+// ─── Logging ───────────────────────────────────────────────────────────────
+function log(msg, isError, isSuccess) {
+    var el = document.getElementById("statusText");
+    if (isError) {
+        el.innerHTML = '<span class="status-error">✕ ' + escHtml(msg) + '</span>';
+        console.error("[PB] " + msg);
+    } else if (isSuccess) {
+        el.innerHTML = '<span class="status-ok">✓ ' + escHtml(msg) + '</span>';
+        console.log("[PB] " + msg);
+    } else {
+        el.textContent = msg;
+        console.log("[PB] " + msg);
+    }
+}
+
+function escHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// ─── Initialization ────────────────────────────────────────────────────────
+document.addEventListener("DOMContentLoaded", function() {
+    buildLabelGrid();
+    bindEvents();
+
+    var hasCEP = initCSInterface();
+    if (hasCEP) {
+        loadSettings();
+        loadJSX(function(ok) {
+            if (ok) {
+                applyImportPath();
+                scanWithRetry();
+                registerProjectListeners();
+            } else {
+                showLoading(false);
+                log("Failed to load hostPB.jsx — click Refresh to retry", true);
+            }
+        });
+    } else {
+        showLoading(false);
+        log("Running outside After Effects — no project data", true);
+        loadDemoData();
+    }
+});
+
+// Listen for project open/close/change events from AE
+function registerProjectListeners() {
+    if (!cs) return;
+
+    var lastProjectPath = "";
+
+    // Check if project changed — called on focus and CEP events
+    function checkProjectChanged() {
+        if (!JSX_LOADED) return;
+        jsx("pbGetProjectPath()", function(info) {
+            if (!info) return;
+            var currentPath = info.path || info.name || "Untitled";
+            if (currentPath !== lastProjectPath) {
+                lastProjectPath = currentPath;
+                log("Project changed — rescanning…");
+                STATE.defaultPresetApplied = false;
+                thumbRenderedIds = {};
+                thumbFailedIds = {};
+                thumbRenderQueue = [];
+                thumbRendering = false;
+                scanWithRetry();
+            }
+        });
+    }
+
+    // Panel gets focus — user clicked on it or tabbed to it
+    window.addEventListener("focus", function() {
+        if (JSX_LOADED) checkProjectChanged();
+    });
+
+    // Mouse enters the panel — catches hover without click
+    document.addEventListener("mouseenter", function() {
+        if (JSX_LOADED) checkProjectChanged();
+    });
+
+    // CEP events as backup
+    cs.addEventListener("documentAfterActivate", function(e) {
+        loadJSX(function(ok) {
+            if (ok) {
+                applyImportPath();
+                checkProjectChanged();
+            }
+        });
+    });
+
+    cs.addEventListener("applicationActivate", function(e) {
+        if (JSX_LOADED) checkProjectChanged();
+    });
+
+    // Initial project detection — try at 1s, 3s, 6s
+    [1000, 3000, 6000].forEach(function(delay) {
+        setTimeout(function() {
+            if (!JSX_LOADED) return;
+            // Always try on startup regardless of current state
+            jsx("pbScanProject()", function(data) {
+                if (data && data.items) {
+                    var currentPath = data.projectPath || data.projectName || "";
+                    if (currentPath !== lastProjectPath || STATE.items.length === 0) {
+                        lastProjectPath = currentPath;
+                        onScanComplete(data);
+                        log(data.items.length + " items, " + (data.folders || []).length + " folders", false, true);
+                    }
+                }
+            });
+        }, delay);
+    });
+}
+
+function scanWithRetry() {
+    showLoading(true);
+    jsx("pbScanProject()", function(data) {
+        if (data && data.items) {
+            STATE.scanRetryCount = 0;
+            onScanComplete(data);
+        } else {
+            STATE.scanRetryCount++;
+            if (STATE.scanRetryCount < STATE.maxRetries) {
+                log("Project not ready, retry " + STATE.scanRetryCount + "/" + STATE.maxRetries + "…");
+                setTimeout(scanWithRetry, STATE.retryDelay);
+            } else {
+                showLoading(false);
+                log("Could not scan project after " + STATE.maxRetries + " retries — click Refresh", true);
+            }
+        }
+    });
+}
+
+function onScanComplete(data) {
+    var wasEmpty = (STATE.items.length === 0 && STATE.folders.length === 0);
+    STATE.items = data.items || [];
+    STATE.folders = data.folders || [];
+    STATE.projectName = data.projectName || "";
+
+    updateCounts();
+    buildFolderChips();
+    applyFilters();
+    showLoading(false);
+    log(STATE.items.length + " items, " + STATE.folders.length + " folders — " + STATE.projectName, false, true);
+
+    fetchProjectSettings();
+
+    // On first scan of an empty project, apply default folder preset
+    if (wasEmpty && STATE.items.length === 0 && STATE.folders.length === 0) {
+        checkAndApplyDefaultPreset();
+    }
+}
+
+function fetchProjectSettings() {
+    jsx("pbGetProjectSettings()", function(ps) {
+        if (!ps) return;
+        var depthSel = document.getElementById("psBitDepth");
+        if (depthSel) depthSel.value = String(ps.bitsPerChannel || 8);
+
+        var csEl = document.getElementById("psColorSpace");
+        if (csEl) csEl.textContent = ps.workingSpace || "sRGB";
+
+        var lbEl = document.getElementById("psLinearBlending");
+        if (lbEl) lbEl.textContent = ps.linearBlending ? "On" : "Off";
+    });
+}
+
+// ─── Filtering & Sorting ──────────────────────────────────────────────────
+function applyFilters() {
+    var list = STATE.items.slice();
+
+    // Include folders if filter is "all" or "folder"
+    if (STATE.currentFilter === "all" || STATE.currentFilter === "folder") {
+        list = list.concat(STATE.folders);
+    }
+
+    // Type filter
+    if (STATE.currentFilter !== "all") {
+        list = list.filter(function(it) { return it.type === STATE.currentFilter; });
+    }
+
+    // Folder scoping:
+    // null = default view → show only root-level items (parentId 0)
+    // specific ID = inside that folder
+    // "all" = flatten everything (only when explicitly set via search)
+    if (STATE.currentFolder === "all") {
+        // Show everything flat — no folder filter
+    } else if (STATE.currentFolder !== null) {
+        list = list.filter(function(it) { return it.parentId === STATE.currentFolder; });
+    } else {
+        // Default: root-level only (items whose parentId is 0 / root folder)
+        list = list.filter(function(it) { return it.parentId === 0; });
+    }
+
+    // Search — when searching, show results from ALL folders
+    if (STATE.searchQuery) {
+        // Re-run from unfiltered list so search sees everything
+        list = STATE.items.slice();
+        if (STATE.currentFilter === "all" || STATE.currentFilter === "folder") {
+            list = list.concat(STATE.folders);
+        }
+        if (STATE.currentFilter !== "all") {
+            list = list.filter(function(it) { return it.type === STATE.currentFilter; });
+        }
+        var q = STATE.searchQuery.toLowerCase();
+        list = list.filter(function(it) {
+            return it.name.toLowerCase().indexOf(q) !== -1;
+        });
+    }
+
+    // Sort
+    list.sort(getSortFn(STATE.sortBy));
+
+    STATE.filteredItems = list;
+    renderGrid();
+    updateStatsBar();
+    // Render thumbnails for non-web formats (EXR, DPX, etc.)
+    renderPendingThumbnails();
+}
+
+function getSortFn(sortBy) {
+    switch (sortBy) {
+        case "name-asc":
+            return function(a, b) {
+                // folders first
+                if (a.type === "folder" && b.type !== "folder") return -1;
+                if (a.type !== "folder" && b.type === "folder") return 1;
+                return a.name.localeCompare(b.name);
+            };
+        case "name-desc":
+            return function(a, b) {
+                if (a.type === "folder" && b.type !== "folder") return -1;
+                if (a.type !== "folder" && b.type === "folder") return 1;
+                return b.name.localeCompare(a.name);
+            };
+        case "type":
+            return function(a, b) {
+                var typeOrder = {folder:0, comp:1, video:2, image:3, audio:4, solid:5};
+                var ta = typeOrder[a.type] || 9;
+                var tb = typeOrder[b.type] || 9;
+                if (ta !== tb) return ta - tb;
+                return a.name.localeCompare(b.name);
+            };
+        case "label":
+            return function(a, b) {
+                if (a.label !== b.label) return (a.label || 0) - (b.label || 0);
+                return a.name.localeCompare(b.name);
+            };
+        default:
+            return function(a, b) { return a.name.localeCompare(b.name); };
+    }
+}
+
+// ─── Rendering ─────────────────────────────────────────────────────────────
+function renderGrid() {
+    var grid = document.getElementById("grid");
+    var empty = document.getElementById("emptyState");
+    grid.innerHTML = "";
+
+    // Up-level card when inside a folder
+    if (STATE.currentFolder !== null) {
+        var upCard = document.createElement("div");
+        upCard.className = "card card-up-level";
+        // Determine parent: find this folder's parentId
+        var parentId = null;
+        if (STATE.currentFolder === 0) {
+            parentId = null; // root → go to "all"
+        } else {
+            var currentFolderObj = STATE.folders.find(function(f) { return f.id === STATE.currentFolder; });
+            if (currentFolderObj) {
+                parentId = (currentFolderObj.parentId === 0) ? null : currentFolderObj.parentId;
+            } else {
+                parentId = null;
+            }
+        }
+        upCard.innerHTML =
+            '<div class="card-thumb"><div class="up-arrow">↑</div></div>';
+        upCard.addEventListener("click", function() {
+            STATE.currentFolder = parentId;
+            buildFolderChips();
+            applyFilters();
+        });
+        grid.appendChild(upCard);
+    }
+
+    if (STATE.filteredItems.length === 0 && STATE.currentFolder === null) {
+        empty.classList.add("visible");
+        return;
+    }
+    empty.classList.remove("visible");
+
+    STATE.filteredItems.forEach(function(item) {
+        var card = document.createElement("div");
+        card.className = "card";
+        card.dataset.id = item.id;
+        card.draggable = true;  // Enable native drag
+
+        if (item.id === STATE.selectedId) card.classList.add("selected");
+        if (STATE.selectedIds.indexOf(item.id) !== -1) card.classList.add("multi-selected");
+
+        card.innerHTML = buildCardHTML(item);
+
+        // Hover-to-scrub for videos
+        if (item.type === "video") {
+            (function(card) {
+                var vid = card.querySelector("video");
+                var thumbArea = card.querySelector(".card-thumb");
+                if (!vid || !thumbArea) return;
+
+                var seekReady = false;
+                var lastPct = -1;
+
+                vid.addEventListener("loadeddata", function() { seekReady = true; });
+                // Also try canplay as fallback
+                vid.addEventListener("canplay", function() { seekReady = true; });
+
+                thumbArea.addEventListener("mousemove", function(e) {
+                    if (!seekReady || !vid.duration || !isFinite(vid.duration)) return;
+                    var rect = thumbArea.getBoundingClientRect();
+                    var pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                    // Throttle: only seek if position changed meaningfully
+                    if (Math.abs(pct - lastPct) < 0.005) return;
+                    lastPct = pct;
+                    vid.currentTime = pct * vid.duration;
+                });
+                thumbArea.addEventListener("mouseleave", function() {
+                    lastPct = -1;
+                    if (seekReady) {
+                        try { vid.currentTime = 0; } catch(ex){}
+                    }
+                });
+            })(card);
+        }
+
+        // Audio waveform rendering + hover playback
+        if (item.type === "audio") {
+            (function(card) {
+                var canvas = card.querySelector(".audio-waveform");
+                var audioEl = card.querySelector(".audio-hover");
+                if (!canvas || !audioEl) return;
+
+                var src = canvas.dataset.src;
+
+                // Render waveform from audio file using Web Audio API
+                try {
+                    var audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    fetch(src)
+                        .then(function(resp) { return resp.arrayBuffer(); })
+                        .then(function(buf) { return audioCtx.decodeAudioData(buf); })
+                        .then(function(decoded) {
+                            var raw = decoded.getChannelData(0);
+                            var w = canvas.offsetWidth || 160;
+                            var h = canvas.offsetHeight || 90;
+                            canvas.width = w;
+                            canvas.height = h;
+                            var ctx = canvas.getContext("2d");
+
+                            // Sample down to canvas width
+                            var step = Math.floor(raw.length / w);
+                            ctx.fillStyle = "#1a1a1a";
+                            ctx.fillRect(0, 0, w, h);
+                            ctx.strokeStyle = "#4a9eed";
+                            ctx.lineWidth = 1;
+                            ctx.beginPath();
+                            var mid = h / 2;
+                            for (var x = 0; x < w; x++) {
+                                var idx = x * step;
+                                var min = 0, max = 0;
+                                for (var j = 0; j < step && (idx + j) < raw.length; j++) {
+                                    var val = raw[idx + j];
+                                    if (val < min) min = val;
+                                    if (val > max) max = val;
+                                }
+                                ctx.moveTo(x, mid + min * mid);
+                                ctx.lineTo(x, mid + max * mid);
+                            }
+                            ctx.stroke();
+                            audioCtx.close();
+                        })
+                        .catch(function() {
+                            // Fallback: draw a placeholder bar pattern
+                            var w = canvas.offsetWidth || 160;
+                            var h = canvas.offsetHeight || 90;
+                            canvas.width = w;
+                            canvas.height = h;
+                            var ctx = canvas.getContext("2d");
+                            ctx.fillStyle = "#1a1a1a";
+                            ctx.fillRect(0, 0, w, h);
+                            ctx.fillStyle = "#333";
+                            for (var x = 0; x < w; x += 3) {
+                                var bh = Math.random() * h * 0.4 + h * 0.1;
+                                ctx.fillRect(x, (h - bh) / 2, 2, bh);
+                            }
+                        });
+                } catch(ex) {}
+
+                // Hover playback with 1s delay, stop on click/drag
+                var thumbArea = card.querySelector(".card-thumb");
+                if (thumbArea && audioEl) {
+                    var audioTimer = null;
+                    thumbArea.addEventListener("mouseenter", function() {
+                        // 1 second delay before playing
+                        audioTimer = setTimeout(function() {
+                            try {
+                                audioEl.volume = 0.3;
+                                audioEl.currentTime = 0;
+                                audioEl.play();
+                            } catch(ex) {}
+                        }, 1000);
+                    });
+                    thumbArea.addEventListener("mouseleave", function() {
+                        clearTimeout(audioTimer);
+                        try { audioEl.pause(); audioEl.currentTime = 0; } catch(ex) {}
+                    });
+                    // Stop on mousedown (click/drag start)
+                    card.addEventListener("mousedown", function() {
+                        clearTimeout(audioTimer);
+                        try { audioEl.pause(); audioEl.currentTime = 0; } catch(ex) {}
+                    });
+                }
+            })(card);
+        }
+
+        // ── Drag start ──
+        card.addEventListener("dragstart", function(e) {
+            var dragIds = getSelectedIds();
+            if (dragIds.indexOf(item.id) === -1) {
+                dragIds = [item.id];
+            }
+            e.dataTransfer.setData("text/plain", JSON.stringify({
+                type: "pb-items",
+                ids: dragIds
+            }));
+            e.dataTransfer.effectAllowed = "copyMove";
+            card.classList.add("dragging");
+            STATE.dragIds = dragIds;
+            STATE.droppedInPanel = false;
+
+            // Custom drag image — dashed outline box like AE's native drag
+            try {
+                var ghost = document.createElement("canvas");
+                var count = dragIds.length;
+                var gw = 120, gh = 70;
+                ghost.width = gw;
+                ghost.height = gh;
+                var ctx = ghost.getContext("2d");
+
+                // Dashed outline box
+                ctx.strokeStyle = "#aaaaaa";
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 3]);
+                ctx.strokeRect(2, 2, gw - 4, gh - 4);
+
+                // Item name
+                ctx.fillStyle = "#cccccc";
+                ctx.font = "11px Tahoma, sans-serif";
+                var label = item.name;
+                if (label.length > 18) label = label.substring(0, 16) + "…";
+                ctx.fillText(label, 8, gh / 2 - 2);
+
+                // Count badge if multiple
+                if (count > 1) {
+                    ctx.fillStyle = "#2d8ceb";
+                    var badgeW = 20, badgeH = 16;
+                    var bx = gw - badgeW - 4, by = 4;
+                    ctx.fillRect(bx, by, badgeW, badgeH);
+                    ctx.fillStyle = "#ffffff";
+                    ctx.font = "bold 10px Tahoma";
+                    ctx.fillText(String(count), bx + 5, by + 12);
+                }
+
+                e.dataTransfer.setDragImage(ghost, 10, 10);
+            } catch(ex) {
+                // Fallback: no custom image
+            }
+        });
+        card.addEventListener("dragend", function(e) {
+            card.classList.remove("dragging");
+            document.querySelectorAll(".card.drag-over").forEach(function(c) {
+                c.classList.remove("drag-over");
+            });
+            // Do NOT null STATE.dragIds here — document-level dragend needs them
+        });
+
+        // ── Drop target (for move to folder) ──
+        if (item.type === "folder") {
+            card.addEventListener("dragover", function(e) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                card.classList.add("drag-over");
+            });
+            card.addEventListener("dragleave", function(e) {
+                card.classList.remove("drag-over");
+            });
+            card.addEventListener("drop", function(e) {
+                e.preventDefault();
+                e.stopPropagation(); // Prevent gridWrap drop handler
+                card.classList.remove("drag-over");
+                STATE.droppedInPanel = true;
+                try {
+                    var data = JSON.parse(e.dataTransfer.getData("text/plain"));
+                    if (data.type === "pb-items" && data.ids) {
+                        var pending = data.ids.length;
+                        var moved = 0;
+                        var done = function(result) {
+                            pending--;
+                            if (result) {
+                                moved++;
+                                console.log("[PB] Move OK: " + result.name + " from " + result.oldParent + " → " + result.newParent + " (parentId now: " + result.newParentId + ")");
+                            } else {
+                                console.error("[PB] Move FAILED for an item");
+                            }
+                            if (pending <= 0) {
+                                log("Moved " + moved + "/" + data.ids.length + " item(s) → " + item.name, false, moved > 0);
+                                silentRefresh();
+                            }
+                        };
+                        data.ids.forEach(function(dragId) {
+                            jsx("pbMoveToFolder(" + dragId + "," + item.id + ")", done);
+                        });
+                    }
+                } catch(ex) {
+                    log("Drop error: " + ex.message, true);
+                }
+            });
+        }
+
+        // ── Click on name label to rename (when card is already selected) ──
+        (function(card, itemId) {
+            var nameEl = card.querySelector(".card-name");
+            if (nameEl) {
+                nameEl.addEventListener("click", function(e) {
+                    e.stopPropagation();
+                    // Only start rename if this card is already selected
+                    if (STATE.selectedId === itemId) {
+                        startRename(itemId);
+                    } else {
+                        // First click selects, second click renames
+                        selectItem(itemId, e);
+                    }
+                });
+            }
+        })(card, item.id);
+
+        grid.appendChild(card);
+    });
+}
+
+// Handle drops on the grid background (outside of any card) — for reorder to root
+document.addEventListener("DOMContentLoaded", function() {
+    var gridWrap = document.getElementById("gridWrap");
+
+    gridWrap.addEventListener("dragover", function(e) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+    });
+
+    gridWrap.addEventListener("drop", function(e) {
+        if (e.target.closest(".card")) return; // handled by card drop handler
+        e.preventDefault();
+        STATE.droppedInPanel = true;
+
+        // Check for native file drops from desktop/Explorer/Finder
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            var files = e.dataTransfer.files;
+            var targetFolder = STATE.currentFolder || 0;
+            var imported = 0;
+            var total = files.length;
+            log("Importing " + total + " file(s)...");
+
+            for (var i = 0; i < files.length; i++) {
+                (function(filePath) {
+                    var escaped = filePath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+                    jsx('pbImportFile("' + escaped + '",' + targetFolder + ')', function(r) {
+                        imported++;
+                        if (imported >= total) {
+                            log("Imported " + total + " file(s)", false, true);
+                            silentRefresh();
+                        }
+                    });
+                })(files[i].path);
+            }
+            return;
+        }
+
+        // Internal panel drag (move items between folders)
+        try {
+            var data = JSON.parse(e.dataTransfer.getData("text/plain"));
+            if (data.type === "pb-items" && data.ids) {
+                var targetFolder = STATE.currentFolder || 0;
+                data.ids.forEach(function(dragId) {
+                    if (targetFolder === 0) {
+                        jsx("pbMoveToRoot(" + dragId + ")", function() {});
+                    } else {
+                        jsx("pbMoveToFolder(" + dragId + "," + targetFolder + ")", function() {});
+                    }
+                });
+                log("Moved " + data.ids.length + " item(s)", false, true);
+                setTimeout(silentRefresh, 300);
+            }
+        } catch(ex) {}
+    });
+});
+
+function getFileExt(name) {
+    if (!name) return "";
+    var dot = name.lastIndexOf(".");
+    if (dot === -1) return "";
+    return name.substring(dot + 1).toUpperCase();
+}
+
+function getFolderPreviewFile(folderId) {
+    // Find the first image or video item inside this folder to use as preview
+    for (var i = 0; i < STATE.items.length; i++) {
+        var it = STATE.items[i];
+        if (it.parentId === folderId && it.file) {
+            if (it.type === "image" || it.type === "video") return it;
+        }
+    }
+    return null;
+}
+
+function buildCardHTML(item) {
+    var thumbHTML = "";
+    var badge = "";
+    var extras = "";
+    var ext = getFileExt(item.name || item.file || "");
+
+    switch (item.type) {
+        case "folder":
+            // SVG folder icon fills the frame
+            var folderSvg = '<div class="folder-svg-bg"><svg viewBox="0 0 24 24" fill="#888"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg></div>';
+            thumbHTML = folderSvg;
+
+            // Small bright preview thumbnail in bottom-right corner
+            var preview = getFolderPreviewFile(item.id);
+            if (preview && preview.file) {
+                var previewSrc = "file:///" + escAttr(preview.file.replace(/\\/g, "/"));
+                if (preview.type === "image") {
+                    thumbHTML += '<div class="folder-preview-thumb"><img src="' + previewSrc + '" loading="lazy" onerror="this.parentElement.style.display=\'none\'"></div>';
+                } else {
+                    thumbHTML += '<div class="folder-preview-thumb"><video src="' + previewSrc + '" muted preload="metadata"></video></div>';
+                }
+            }
+
+            // Item count
+            if (item.numItems) {
+                extras += '<span class="folder-count-badge">' + item.numItems + '</span>';
+            }
+            break;
+
+        case "image":
+            if (item.file) {
+                // Formats Chromium can't render natively
+                var needsRender = /\.(exr|dpx|cin|hdr|tga|tif|tiff|psd|psb|ai|svg|bmp|sgi|iff)$/i.test(item.file);
+                if (needsRender) {
+                    // Show placeholder, then async-request a rendered thumbnail
+                    thumbHTML = '<div class="thumb-pending" data-item-id="' + item.id + '">' +
+                        '<span style="color:#555;font-size:10px">' + (ext || "IMG") + '</span></div>';
+                } else {
+                    thumbHTML = '<img src="file:///' + escAttr(item.file.replace(/\\/g, "/")) + '" loading="lazy" ' +
+                        'onerror="requestFootageThumbnail(this,' + item.id + ')">';
+                }
+            }
+            badge = '<span class="card-badge badge-img">' + (ext || "IMG") + '</span>';
+            if (item.width && item.height) {
+                extras += '<span class="card-dims">' + item.width + '×' + item.height + '</span>';
+            }
+            break;
+
+        case "video":
+            if (item.file) {
+                // Check if this is a format Chromium can't play as video (EXR seq, DPX seq, etc)
+                var videoNeedsRender = /\.(exr|dpx|cin|hdr|tga|tif|tiff|sgi|iff|psd)$/i.test(item.file);
+                if (videoNeedsRender) {
+                    thumbHTML = '<div class="thumb-pending" data-item-id="' + item.id + '">' +
+                        '<span style="color:#555;font-size:10px">' + (ext || "SEQ") + '</span></div>';
+                } else {
+                    thumbHTML = '<video src="file:///' + escAttr(item.file.replace(/\\/g, "/")) + '" muted preload="auto"></video>';
+                }
+            }
+            badge = '<span class="card-badge badge-video">' + (ext || "VID") + '</span>';
+            if (item.durationStr) {
+                extras += '<span class="card-duration">' + escHtml(item.durationStr) + '</span>';
+            }
+            if (item.width && item.height) {
+                extras += '<span class="card-dims">' + item.width + '×' + item.height + '</span>';
+            }
+            break;
+
+        case "audio":
+            if (item.file) {
+                // Canvas for waveform + hidden audio element for hover playback
+                thumbHTML = '<canvas class="audio-waveform" data-src="file:///' + escAttr(item.file.replace(/\\/g, "/")) + '"></canvas>';
+                thumbHTML += '<audio class="audio-hover" src="file:///' + escAttr(item.file.replace(/\\/g, "/")) + '" preload="none"></audio>';
+            } else {
+                thumbHTML = '<div class="audio-placeholder">♪</div>';
+            }
+            badge = '<span class="card-badge badge-audio">' + (ext || "AUD") + '</span>';
+            if (item.durationStr) {
+                extras += '<span class="card-duration">' + escHtml(item.durationStr) + '</span>';
+            }
+            break;
+
+        case "comp":
+            var compInfo = "";
+            if (item.width && item.height) compInfo = item.width + "×" + item.height;
+            if (item.numLayers) compInfo += " · " + item.numLayers + " layers";
+            // Request a rendered thumbnail for the comp
+            thumbHTML = '<div class="thumb-pending" data-item-id="' + item.id + '" data-comp="1">' +
+                '<div class="comp-placeholder">⊞<span class="comp-info">' + escHtml(compInfo) + '</span></div></div>';
+            badge = '<span class="card-badge badge-comp">COMP</span>';
+            if (item.durationStr) {
+                extras += '<span class="card-duration">' + escHtml(item.durationStr) + '</span>';
+            }
+            break;
+
+        case "solid":
+            var sc = item.solidColor || [128,128,128];
+            thumbHTML = '<div class="solid-swatch" style="background:rgb(' + sc.join(",") + ')"></div>';
+            badge = '<span class="card-badge badge-solid">SOLID</span>';
+            break;
+
+        default:
+            thumbHTML = '<div style="color:#555;font-size:24px">?</div>';
+    }
+
+    // Label dot
+    var labelDot = "";
+    if (item.label && item.label > 0) {
+        labelDot = '<div class="card-label" style="background:var(--label-' + item.label + ')"></div>';
+    }
+
+    return '<div class="card-thumb">' + thumbHTML + badge + labelDot + extras + '</div>' +
+           '<div class="card-name" title="' + escAttr(item.name) + '">' + escHtml(item.name) + '</div>';
+}
+
+function escAttr(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// ─── Counts & Stats ───────────────────────────────────────────────────────
+function updateCounts() {
+    var all = STATE.items.length + STATE.folders.length;
+    var counts = { folder: 0, image: 0, video: 0, audio: 0, comp: 0, solid: 0 };
+    STATE.items.forEach(function(it) { if (counts[it.type] !== undefined) counts[it.type]++; });
+    counts.folder = STATE.folders.length;
+
+    setText("countAll", all);
+    setText("countFolders", counts.folder);
+}
+
+function setText(id, val) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = val;
+}
+
+function updateStatsBar() {
+    var total = STATE.filteredItems.length;
+    var imgs = 0, vids = 0, comps = 0, audio = 0, folders = 0;
+    STATE.filteredItems.forEach(function(it) {
+        if (it.type === "image") imgs++;
+        else if (it.type === "video") vids++;
+        else if (it.type === "comp") comps++;
+        else if (it.type === "audio") audio++;
+        else if (it.type === "folder") folders++;
+    });
+
+    var parts = [total + " items"];
+    if (imgs) parts.push(imgs + " img");
+    if (vids) parts.push(vids + " vid");
+    if (comps) parts.push(comps + " comp");
+    if (audio) parts.push(audio + " audio");
+    if (folders) parts.push(folders + " folders");
+
+    var unused = 0;
+    STATE.filteredItems.forEach(function(it) {
+        if (it.usedIn && it.usedIn.length === 0) unused++;
+    });
+    if (unused) parts.push(unused + " unused");
+
+    document.getElementById("statsBar").textContent = parts.join(" — ");
+}
+
+// ─── Folder Chips ─────────────────────────────────────────────────────────
+function buildFolderChips() {
+    var area = document.getElementById("folderChipsArea");
+    area.innerHTML = "";
+
+    // Show/hide Root chip based on whether we're inside a folder
+    var rootChip = document.getElementById("rootChip");
+    if (rootChip) {
+        rootChip.style.display = (STATE.currentFolder !== null) ? "" : "none";
+        rootChip.classList.toggle("active", false);
+    }
+
+    // Show current folder path as active chip, plus sibling folders
+    STATE.folders.forEach(function(f) {
+        var chip = document.createElement("span");
+        chip.className = "chip chip-folder" + (STATE.currentFolder === f.id ? " active" : "");
+        chip.dataset.folderId = f.id;
+        chip.innerHTML = escHtml(f.name) + ' <span class="count">' + (f.numItems || 0) + '</span>';
+        chip.addEventListener("click", function() {
+            STATE.currentFolder = (STATE.currentFolder === f.id) ? null : f.id;
+            buildFolderChips();
+            applyFilters();
+        });
+        area.appendChild(chip);
+    });
+}
+
+// ─── Label Grid ───────────────────────────────────────────────────────────
+function buildLabelGrid() {
+    var grid = document.getElementById("labelGrid");
+    for (var i = 0; i <= 16; i++) {
+        var swatch = document.createElement("div");
+        swatch.className = "label-swatch";
+        swatch.dataset.label = i;
+        swatch.style.background = "var(--label-" + i + ")";
+        swatch.title = "Label " + i;
+        swatch.addEventListener("click", (function(idx) {
+            return function(e) {
+                e.stopPropagation();
+                setLabelOnSelected(idx);
+                hideContextMenu();
+            };
+        })(i));
+        grid.appendChild(swatch);
+    }
+}
+
+function setLabelOnSelected(labelIdx) {
+    var ids = getSelectedIds();
+    ids.forEach(function(id) {
+        jsx('pbSetLabel(' + id + ',' + labelIdx + ')', function() {});
+    });
+    // Update local state
+    setTimeout(silentRefresh, 300);
+}
+
+// ─── Selection ─────────────────────────────────────────────────────────────
+function selectItem(id, e) {
+    if (e && e.ctrlKey) {
+        // Multi-select toggle
+        var idx = STATE.selectedIds.indexOf(id);
+        if (idx === -1) {
+            STATE.selectedIds.push(id);
+        } else {
+            STATE.selectedIds.splice(idx, 1);
+        }
+        STATE.selectedId = id;
+    } else if (e && e.shiftKey && STATE.selectedId) {
+        // Range select
+        var items = STATE.filteredItems;
+        var startIdx = items.findIndex(function(it) { return it.id === STATE.selectedId; });
+        var endIdx = items.findIndex(function(it) { return it.id === id; });
+        if (startIdx !== -1 && endIdx !== -1) {
+            var lo = Math.min(startIdx, endIdx);
+            var hi = Math.max(startIdx, endIdx);
+            STATE.selectedIds = items.slice(lo, hi + 1).map(function(it) { return it.id; });
+        }
+    } else {
+        STATE.selectedId = id;
+        STATE.selectedIds = [id];
+    }
+
+    // Update card classes
+    document.querySelectorAll(".card").forEach(function(card) {
+        var cid = parseInt(card.dataset.id);
+        card.classList.toggle("selected", cid === STATE.selectedId);
+        card.classList.toggle("multi-selected", STATE.selectedIds.indexOf(cid) !== -1 && cid !== STATE.selectedId);
+    });
+
+    // NOTE: deliberately NOT calling pbSelectItem() — avoids native panel sync slowdown
+    updateDetailPanel(id);
+}
+
+function getSelectedIds() {
+    if (STATE.selectedIds.length > 0) return STATE.selectedIds;
+    if (STATE.selectedId) return [STATE.selectedId];
+    return [];
+}
+
+function getSelectedItem() {
+    if (!STATE.selectedId) return null;
+    return STATE.items.concat(STATE.folders).find(function(it) { return it.id === STATE.selectedId; }) || null;
+}
+
+// ─── Detail Panel ─────────────────────────────────────────────────────────
+function updateDetailPanel(id) {
+    var panel = document.getElementById("detailPanel");
+    var item = STATE.items.concat(STATE.folders).find(function(it) { return it.id === id; });
+
+    if (!item) {
+        panel.classList.remove("visible");
+        return;
+    }
+
+    panel.classList.add("visible");
+
+    setText2("detName", item.name);
+    setText2("detType", (item.type || "").toUpperCase() + (item.isStill ? " (Still)" : ""));
+    setText2("detDims", (item.width && item.height) ? item.width + " × " + item.height + (item.pixelAspect && item.pixelAspect !== 1 ? " (" + item.pixelAspect.toFixed(2) + " PAR)" : "") : "—");
+    setText2("detDuration", item.durationStr || "—");
+    setText2("detFPS", item.frameRate ? item.frameRate.toFixed(2) + " fps" + (item.conformFrameRate ? " (conformed: " + item.conformFrameRate + ")" : "") : "—");
+    setText2("detAlpha", item.alphaMode ? item.alphaMode.replace("AlphaMode.", "") : "—");
+    setText2("detUsedIn", item.usedIn ? (item.usedIn.length > 0 ? item.usedIn.join(", ") : "Not used") : "—");
+
+    var pathEl = document.getElementById("detPath");
+    pathEl.textContent = item.file || "—";
+    pathEl.title = item.file || "";
+
+    // Also fetch fresh detail from JSX for proxy/usedIn info
+    if (cs && JSX_LOADED) {
+        jsx("pbGetItemDetail(" + id + ")", function(detail) {
+            if (!detail) return;
+            if (detail.usedIn) {
+                setText2("detUsedIn", detail.usedIn.length > 0 ? detail.usedIn.join(", ") : "Not used");
+            }
+            if (detail.hasProxy) {
+                setText2("detAlpha", (detail.alphaMode || "—").replace("AlphaMode.", "") + " | Proxy: ✓");
+            }
+        });
+    }
+}
+
+function setText2(id, val) {
+    document.getElementById(id).textContent = val || "—";
+}
+
+// ─── Context Menu ─────────────────────────────────────────────────────────
+var contextTarget = null;
+
+function showContextMenu(x, y, itemId) {
+    contextTarget = itemId;
+    var menu = document.getElementById("contextMenu");
+    var item = STATE.items.concat(STATE.folders).find(function(it) { return it.id === itemId; });
+
+    // Enable/disable items based on type
+    var isComp = item && item.type === "comp";
+    var isFootage = item && (item.type === "image" || item.type === "video" || item.type === "audio");
+    var isFolder = item && item.type === "folder";
+
+    menu.querySelector('[data-action="compSettings"]').style.display = isComp ? "" : "none";
+    menu.querySelector('[data-action="addToRenderQueue"]').style.display = isComp ? "" : "none";
+    menu.querySelector('[data-action="interpret"]').parentElement.style.display = isFootage ? "" : "none";
+    menu.querySelector('[data-action="setProxy"]').style.display = isFootage ? "" : "none";
+    menu.querySelector('[data-action="removeProxy"]').style.display = isFootage ? "" : "none";
+    menu.querySelector('[data-action="reload"]').style.display = isFootage ? "" : "none";
+    menu.querySelector('[data-action="replaceFootage"]').style.display = isFootage ? "" : "none";
+    menu.querySelector('[data-action="reveal"]').style.display = (isFootage) ? "" : "none";
+    menu.querySelector('[data-action="createCompFrom"]').style.display = isFootage ? "" : "none";
+
+    // Update label grid to show current
+    if (item) {
+        document.querySelectorAll(".label-swatch").forEach(function(sw) {
+            sw.classList.toggle("current", parseInt(sw.dataset.label) === (item.label || 0));
+        });
+    }
+
+    // Build move-to-folder submenu
+    buildMoveToFolderMenu();
+
+    // Position
+    menu.style.left = x + "px";
+    menu.style.top = y + "px";
+    menu.classList.add("visible");
+
+    // Clamp to viewport
+    requestAnimationFrame(function() {
+        var rect = menu.getBoundingClientRect();
+        if (rect.right > window.innerWidth) {
+            menu.style.left = (window.innerWidth - rect.width - 4) + "px";
+        }
+        if (rect.bottom > window.innerHeight) {
+            menu.style.top = (window.innerHeight - rect.height - 4) + "px";
+        }
+    });
+}
+
+function hideContextMenu() {
+    document.getElementById("contextMenu").classList.remove("visible");
+    contextTarget = null;
+}
+
+// ─── Blank Area Context Menu ──────────────────────────────────────────────
+function showBlankContextMenu(x, y) {
+    var menu = document.getElementById("blankContextMenu");
+    menu.style.left = x + "px";
+    menu.style.top = y + "px";
+    menu.classList.add("visible");
+    requestAnimationFrame(function() {
+        var rect = menu.getBoundingClientRect();
+        if (rect.right > window.innerWidth) menu.style.left = (window.innerWidth - rect.width - 4) + "px";
+        if (rect.bottom > window.innerHeight) menu.style.top = (window.innerHeight - rect.height - 4) + "px";
+    });
+}
+
+function hideBlankContextMenu() {
+    document.getElementById("blankContextMenu").classList.remove("visible");
+}
+
+function handleBlankContextAction(action) {
+    hideBlankContextMenu();
+    switch (action) {
+        case "newComp": showNewCompDialog(); break;
+        case "newFolder": showNewFolderDialog(); break;
+        case "newSolid":
+            jsx("pbNewSolid()", function() { setTimeout(silentRefresh, 500); });
+            break;
+        case "import":
+            jsx("pbImportDialog()", function() { setTimeout(silentRefresh, 500); });
+            break;
+        case "importMultiple":
+            jsx("pbImportMultipleDialog()", function() { setTimeout(silentRefresh, 500); });
+            break;
+        case "projectSettings":
+            jsx("pbOpenProjectSettings()", function(r) {
+                if (r) setTimeout(function() { fetchProjectSettings(); silentRefresh(); }, 300);
+            });
+            break;
+    }
+}
+
+// ─── Folder Navigator Dropdown ────────────────────────────────────────────
+function showFolderNavDropdown() {
+    var btn = document.getElementById("folderNavBtn");
+    var dropdown = document.getElementById("folderNavDropdown");
+    var list = document.getElementById("folderNavList");
+    list.innerHTML = "";
+
+    // Only show root-level folders initially
+    var rootFolders = STATE.folders.filter(function(f) { return f.parentId === 0; });
+
+    rootFolders.forEach(function(f) {
+        var children = STATE.folders.filter(function(c) { return c.parentId === f.id; });
+        var item = document.createElement("div");
+        item.className = "folder-nav-item" + (children.length > 0 ? " fnav-has-children" : "");
+        item.innerHTML = '<span class="fnav-icon">📁</span>' + escHtml(f.name) +
+            '<span class="fnav-count">' + (f.numItems || 0) + '</span>' +
+            (children.length > 0 ? '<span class="fnav-arrow">▸</span>' : '');
+
+        item.addEventListener("click", function(e) {
+            e.stopPropagation();
+            STATE.currentFolder = f.id;
+            buildFolderChips();
+            applyFilters();
+            hideFolderNavDropdown();
+        });
+
+        if (children.length > 0) {
+            var sub = buildFolderSubmenu(children);
+            item.appendChild(sub);
+            item.addEventListener("mouseenter", function() {
+                sub.classList.add("visible");
+            });
+            item.addEventListener("mouseleave", function() {
+                sub.classList.remove("visible");
+            });
+        }
+
+        list.appendChild(item);
+    });
+
+    if (rootFolders.length === 0) {
+        var empty = document.createElement("div");
+        empty.className = "folder-nav-item";
+        empty.style.color = "#555";
+        empty.textContent = "No folders";
+        list.appendChild(empty);
+    }
+
+    var rect = btn.getBoundingClientRect();
+    dropdown.style.left = rect.left + "px";
+    dropdown.style.top = rect.bottom + 2 + "px";
+    dropdown.classList.add("visible");
+
+    // Close when mouse leaves the dropdown entirely
+    dropdown.onmouseleave = function() {
+        hideFolderNavDropdown();
+    };
+}
+
+function buildFolderSubmenu(folders) {
+    var sub = document.createElement("div");
+    sub.className = "fnav-submenu";
+
+    folders.forEach(function(f) {
+        var children = STATE.folders.filter(function(c) { return c.parentId === f.id; });
+        var item = document.createElement("div");
+        item.className = "folder-nav-item" + (children.length > 0 ? " fnav-has-children" : "");
+        item.innerHTML = '<span class="fnav-icon">📁</span>' + escHtml(f.name) +
+            '<span class="fnav-count">' + (f.numItems || 0) + '</span>' +
+            (children.length > 0 ? '<span class="fnav-arrow">▸</span>' : '');
+
+        item.addEventListener("click", function(e) {
+            e.stopPropagation();
+            STATE.currentFolder = f.id;
+            buildFolderChips();
+            applyFilters();
+            hideFolderNavDropdown();
+        });
+
+        if (children.length > 0) {
+            var nested = buildFolderSubmenu(children);
+            item.appendChild(nested);
+            item.addEventListener("mouseenter", function() {
+                nested.classList.add("visible");
+            });
+            item.addEventListener("mouseleave", function() {
+                nested.classList.remove("visible");
+            });
+        }
+
+        sub.appendChild(item);
+    });
+
+    return sub;
+}
+
+function hideFolderNavDropdown() {
+    document.getElementById("folderNavDropdown").classList.remove("visible");
+}
+
+function buildMoveToFolderMenu() {
+    var menu = document.getElementById("moveToFolderMenu");
+    menu.innerHTML = "";
+
+    // Root option
+    var rootItem = document.createElement("div");
+    rootItem.className = "ctx-item";
+    rootItem.textContent = "📁 Root";
+    rootItem.addEventListener("click", function(e) {
+        e.stopPropagation();
+        moveSelectedToFolder(0);
+        hideContextMenu();
+    });
+    menu.appendChild(rootItem);
+
+    STATE.folders.forEach(function(f) {
+        var fi = document.createElement("div");
+        fi.className = "ctx-item";
+        fi.textContent = "📁 " + f.name;
+        fi.addEventListener("click", (function(fid) {
+            return function(e) {
+                e.stopPropagation();
+                moveSelectedToFolder(fid);
+                hideContextMenu();
+            };
+        })(f.id));
+        menu.appendChild(fi);
+    });
+}
+
+function moveSelectedToFolder(folderId) {
+    var ids = getSelectedIds();
+    ids.forEach(function(id) {
+        if (folderId === 0) {
+            jsx("pbMoveToRoot(" + id + ")", function() {});
+        } else {
+            jsx("pbMoveToFolder(" + id + "," + folderId + ")", function() {});
+        }
+    });
+    setTimeout(silentRefresh, 400);
+}
+
+// ─── Context Menu Actions ─────────────────────────────────────────────────
+function handleContextAction(action) {
+    var id = contextTarget;
+    if (!id) return;
+    hideContextMenu();
+
+    switch (action) {
+        case "open":
+            jsx("pbOpenInViewer(" + id + ")", function(r) {
+                if (r) log("Opened: " + r.opened, false, true);
+            });
+            break;
+
+        case "addToComp":
+            doAddToComp();
+            break;
+
+        case "addSequential":
+            var seqIds = getSelectedIds();
+            if (seqIds.length === 0) seqIds = [id];
+            jsx('pbAddItemsSequential("' + seqIds.join(",") + '")', function(r) {
+                if (r && r.added) log("Added " + r.added.length + " item(s) sequentially to " + r.toComp, false, true);
+            });
+            break;
+
+        case "createCompFrom":
+            jsx("pbCreateCompFromSelection(" + id + ")", function(r) {
+                if (r) { log("Created comp: " + r.name, false, true); doRefresh(); }
+            });
+            break;
+
+        case "rename":
+            startRename(id);
+            break;
+
+        case "alpha-ignore":
+            jsx('pbSetAlphaMode(' + id + ',"IGNORE")', function() { silentRefresh(); });
+            break;
+        case "alpha-straight":
+            jsx('pbSetAlphaMode(' + id + ',"STRAIGHT")', function() { silentRefresh(); });
+            break;
+        case "alpha-premul":
+            jsx('pbSetAlphaMode(' + id + ',"PREMULTIPLIED")', function() { silentRefresh(); });
+            break;
+
+        case "field-off":
+            jsx('pbSetFieldSeparation(' + id + ',"OFF")', function() { silentRefresh(); });
+            break;
+        case "field-upper":
+            jsx('pbSetFieldSeparation(' + id + ',"UPPER_FIELD_FIRST")', function() { silentRefresh(); });
+            break;
+        case "field-lower":
+            jsx('pbSetFieldSeparation(' + id + ',"LOWER_FIELD_FIRST")', function() { silentRefresh(); });
+            break;
+
+        case "conform-fps":
+            showConformFPSDialog(id);
+            break;
+
+        case "setProxy":
+            showSetProxyDialog(id);
+            break;
+        case "removeProxy":
+            jsx("pbRemoveProxy(" + id + ")", function(r) {
+                if (r) log("Proxy removed", false, true);
+                silentRefresh();
+            });
+            break;
+
+        case "reload":
+            jsx("pbReloadFootage(" + id + ")", function(r) {
+                if (r) log("Footage reloaded", false, true);
+                silentRefresh();
+            });
+            break;
+
+        case "replaceFootage":
+            showReplaceFootageDialog(id);
+            break;
+
+        case "reveal":
+            jsx("pbRevealInFinder(" + id + ")", function(r) {
+                if (r) log("Revealed: " + r.revealed, false, true);
+            });
+            break;
+
+        case "compSettings":
+            showCompSettingsDialog(id);
+            break;
+
+        case "addToRenderQueue":
+            jsx("pbAddToRenderQueue(" + id + ")", function(r) {
+                if (r) log("Added to render queue", false, true);
+            });
+            break;
+
+        case "delete":
+            doDelete();
+            break;
+    }
+}
+
+// ─── Inline Rename ────────────────────────────────────────────────────────
+var RENAMING = false; // Global flag to prevent re-render during rename
+
+function startRename(id) {
+    var card = document.querySelector('.card[data-id="' + id + '"]');
+    if (!card) return;
+    var nameEl = card.querySelector(".card-name");
+    var oldName = nameEl.textContent;
+    var committed = false;
+    RENAMING = true;
+
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "rename-input";
+    input.value = oldName;
+    nameEl.textContent = "";
+    nameEl.appendChild(input);
+    input.focus();
+    input.select();
+
+    function finish(newText) {
+        if (committed) return;
+        committed = true;
+        RENAMING = false;
+        if (input.parentNode) input.parentNode.removeChild(input);
+        nameEl.textContent = newText;
+    }
+
+    function commit() {
+        if (committed) return;
+        var newName = input.value.trim();
+        if (newName && newName !== oldName) {
+            finish(newName);
+            jsx('pbRenameItem(' + id + ',"' + newName.replace(/"/g, '\\"') + '")', function(r) {
+                if (r) {
+                    nameEl.textContent = r.newName;
+                    log("Renamed: " + r.oldName + " → " + r.newName, false, true);
+                } else {
+                    nameEl.textContent = oldName;
+                }
+            });
+        } else {
+            finish(oldName);
+        }
+    }
+
+    input.addEventListener("keydown", function(e) {
+        if (e.key === "Enter") { e.preventDefault(); commit(); }
+        if (e.key === "Escape") { finish(oldName); }
+        e.stopPropagation();
+    });
+    input.addEventListener("blur", commit);
+    input.addEventListener("click", function(e) { e.stopPropagation(); });
+    input.addEventListener("mousedown", function(e) { e.stopPropagation(); });
+}
+
+// ─── Dialogs ──────────────────────────────────────────────────────────────
+function showDialog(title, fields, onOk) {
+    var container = document.getElementById("dialogContainer");
+    var html = '<div class="dialog-overlay" id="dialogOverlay">' +
+        '<div class="dialog"><h3>' + escHtml(title) + '</h3>';
+
+    fields.forEach(function(f, i) {
+        html += '<label>' + escHtml(f.label) + '</label>';
+        if (f.type === "select") {
+            html += '<select id="dlgField' + i + '">';
+            f.options.forEach(function(opt) {
+                html += '<option value="' + escAttr(opt.value) + '"' + (opt.value === f.value ? ' selected' : '') + '>' + escHtml(opt.label) + '</option>';
+            });
+            html += '</select>';
+        } else {
+            html += '<input id="dlgField' + i + '" type="' + (f.type || "text") + '" value="' + escAttr(f.value || "") + '" placeholder="' + escAttr(f.placeholder || "") + '">';
+        }
+    });
+
+    html += '<div class="dialog-buttons">' +
+        '<button onclick="closeDialog()">Cancel</button>' +
+        '<button class="primary" id="dlgOk">OK</button>' +
+        '</div></div></div>';
+
+    container.innerHTML = html;
+
+    document.getElementById("dlgOk").addEventListener("click", function() {
+        var values = fields.map(function(f, i) {
+            return document.getElementById("dlgField" + i).value;
+        });
+        closeDialog();
+        onOk(values);
+    });
+
+    // Focus first field
+    var first = document.getElementById("dlgField0");
+    if (first) { first.focus(); first.select(); }
+
+    // Enter to submit
+    container.addEventListener("keydown", function(e) {
+        if (e.key === "Enter") { document.getElementById("dlgOk").click(); }
+        if (e.key === "Escape") { closeDialog(); }
+    });
+}
+
+function closeDialog() {
+    document.getElementById("dialogContainer").innerHTML = "";
+}
+
+function showConformFPSDialog(id) {
+    showDialog("Conform Frame Rate", [
+        { label: "Frame Rate (fps)", type: "number", value: "29.97", placeholder: "e.g. 23.976, 29.97, 59.94" }
+    ], function(vals) {
+        var fps = parseFloat(vals[0]);
+        if (isNaN(fps) || fps <= 0) { log("Invalid frame rate", true); return; }
+        jsx("pbSetConformFrameRate(" + id + "," + fps + ")", function(r) {
+            if (r) log("Conformed to " + fps + " fps", false, true);
+            silentRefresh();
+        });
+    });
+}
+
+function showSetProxyDialog(id) {
+    // In real CEP, we'd use cs.evalScript to open a file dialog
+    // For now, use a text input
+    showDialog("Set Proxy", [
+        { label: "Proxy File Path", type: "text", value: "", placeholder: "C:\\path\\to\\proxy.mp4" }
+    ], function(vals) {
+        if (!vals[0]) return;
+        jsx('pbSetProxy(' + id + ',"' + vals[0].replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '")', function(r) {
+            if (r) log("Proxy set: " + r.proxy, false, true);
+            silentRefresh();
+        });
+    });
+}
+
+function showReplaceFootageDialog(id) {
+    showDialog("Replace Footage", [
+        { label: "New File Path", type: "text", value: "", placeholder: "C:\\path\\to\\new_file.mp4" }
+    ], function(vals) {
+        if (!vals[0]) return;
+        jsx('pbReplaceFootage(' + id + ',"' + vals[0].replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '")', function(r) {
+            if (r) log("Replaced with: " + r.replacedWith, false, true);
+            silentRefresh();
+        });
+    });
+}
+
+function showCompSettingsDialog(id) {
+    var item = STATE.items.find(function(it) { return it.id === id; });
+    if (!item) return;
+    showDialog("Composition Settings — " + item.name, [
+        { label: "Name", value: item.name },
+        { label: "Width", type: "number", value: String(item.width || 1920) },
+        { label: "Height", type: "number", value: String(item.height || 1080) },
+        // Only 3 fields to stay within layout limits
+    ], function(vals) {
+        var settings = {};
+        if (vals[0] && vals[0] !== item.name) settings.name = vals[0];
+        if (vals[1]) settings.width = parseInt(vals[1]);
+        if (vals[2]) settings.height = parseInt(vals[2]);
+        jsx('pbSetCompSettings(' + id + ',\'' + JSON.stringify(settings).replace(/'/g, "\\'") + '\')', function(r) {
+            if (r) log("Comp settings updated", false, true);
+            silentRefresh();
+        });
+    });
+}
+
+function showNewFolderDialog() {
+    var parentId = STATE.currentFolder || 0;
+    jsx('pbCreateFolder("New Folder",' + parentId + ')', function(r) {
+        if (!r) { log("Could not create folder", true); return; }
+        log("Created folder — rename it", false, true);
+        // Refresh to show the new folder, then auto-start rename on it
+        var newId = r.id;
+        jsx("pbScanProject()", function(data) {
+            if (data && data.items) {
+                onScanComplete(data);
+                // Select and start rename on the new folder
+                STATE.selectedId = newId;
+                STATE.selectedIds = [newId];
+                // Wait for DOM to update
+                setTimeout(function() {
+                    var card = document.querySelector('.card[data-id="' + newId + '"]');
+                    if (card) {
+                        card.classList.add("selected");
+                        card.scrollIntoView({ block: "nearest" });
+                        startRename(newId);
+                    }
+                }, 100);
+            }
+        });
+    });
+}
+
+function showNewCompDialog() {
+    showDialog("New Composition", [
+        { label: "Name", value: "Comp 1" },
+        { label: "Width", type: "number", value: "1920" },
+        { label: "Height", type: "number", value: "1080" }
+    ], function(vals) {
+        jsx('pbCreateComp("' + (vals[0] || "Comp 1").replace(/"/g, '\\"') + '",' +
+            (vals[1] || 1920) + ',' + (vals[2] || 1080) + ',1,10,29.97)', function(r) {
+            if (r) log("Created comp: " + r.name, false, true);
+            doRefresh();
+        });
+    });
+}
+
+// ─── Action Handlers ──────────────────────────────────────────────────────
+function doRefresh() {
+    if (!cs || !JSX_LOADED) return;
+    scanWithRetry();
+}
+
+// Silent refresh — no loading overlay, just re-scans in background
+// Use this for quick property changes (label, alpha, fields, etc.)
+function silentRefresh() {
+    if (!cs || !JSX_LOADED) return;
+    jsx("pbScanProject()", function(data) {
+        if (data && data.items) {
+            onScanComplete(data);
+        }
+    });
+}
+
+function doAddToComp() {
+    var ids = getSelectedIds();
+    if (ids.length === 0) { log("Nothing selected", true); return; }
+    ids.forEach(function(id) {
+        jsx("pbAddToComp(" + id + ")", function(r) {
+            if (r) log("Added: " + r.added + " → " + r.toComp, false, true);
+        });
+    });
+}
+
+function doReveal() {
+    if (!STATE.selectedId) { log("Nothing selected", true); return; }
+    jsx("pbRevealInFinder(" + STATE.selectedId + ")", function(r) {
+        if (r) log("Revealed: " + r.revealed, false, true);
+    });
+}
+
+function doReplace() {
+    if (!STATE.selectedId) return;
+    jsx("pbReplaceSelectedLayer(" + STATE.selectedId + ")", function(r) {
+        if (r) log("Layer replaced", false, true);
+    });
+}
+
+function doDelete() {
+    var ids = getSelectedIds();
+    if (ids.length === 0) return;
+    if (!confirm("Delete " + ids.length + " item(s)?")) return;
+    ids.forEach(function(id) {
+        jsx("pbDeleteItem(" + id + ")", function(r) {
+            if (r) log("Deleted: " + r.removed, false, true);
+        });
+    });
+    STATE.selectedId = null;
+    STATE.selectedIds = [];
+    setTimeout(doRefresh, 300);
+}
+
+function doImport() {
+    if (!cs || !JSX_LOADED) return;
+    jsx("pbImportDialog()", function() {
+        setTimeout(silentRefresh, 500);
+    });
+}
+
+function doRenderComps() {
+    var ids = getSelectedIds();
+    var comps = ids.filter(function(id) {
+        return STATE.items.find(function(it) { return it.id === id && it.type === "comp"; });
+    });
+    if (comps.length === 0) { log("Select comps to render", true); return; }
+    comps.forEach(function(id) {
+        jsx("pbAddToRenderQueue(" + id + ")", function(r) {
+            if (r) log("Queued: render item #" + r.renderQueueItem, false, true);
+        });
+    });
+}
+
+// ─── Event Bindings ───────────────────────────────────────────────────────
+function bindEvents() {
+    // Toolbar buttons
+    document.getElementById("btnRefresh").addEventListener("click", doRefresh);
+    document.getElementById("btnImport").addEventListener("click", doImport);
+    document.getElementById("btnNewFolder").addEventListener("click", showNewFolderDialog);
+    document.getElementById("btnNewComp").addEventListener("click", showNewCompDialog);
+    document.getElementById("btnRenderComps").addEventListener("click", doRenderComps);
+    document.getElementById("btnEmptyRefresh").addEventListener("click", doRefresh);
+
+    // Action bar
+    document.getElementById("btnAddToComp").addEventListener("click", doAddToComp);
+    document.getElementById("btnAddSequential").addEventListener("click", function() {
+        var ids = getSelectedIds();
+        if (ids.length === 0) { log("Nothing selected", true); return; }
+        var idsStr = ids.join(",");
+        jsx('pbAddItemsSequential("' + idsStr + '")', function(r) {
+            if (r && r.added) log("Added " + r.added.length + " item(s) sequentially to " + r.toComp, false, true);
+        });
+    });
+    document.getElementById("btnReveal").addEventListener("click", doReveal);
+    document.getElementById("btnReplace").addEventListener("click", doReplace);
+    document.getElementById("btnDelete").addEventListener("click", doDelete);
+
+    // Search
+    document.getElementById("searchBox").addEventListener("input", function(e) {
+        STATE.searchQuery = e.target.value;
+        applyFilters();
+    });
+
+    // Sort
+    document.getElementById("sortSelect").addEventListener("change", function(e) {
+        STATE.sortBy = e.target.value;
+        applyFilters();
+    });
+
+    // Thumb size slider
+    document.getElementById("thumbSlider").addEventListener("input", function(e) {
+        STATE.thumbSize = parseInt(e.target.value);
+        document.documentElement.style.setProperty("--thumb-size", STATE.thumbSize + "px");
+    });
+
+    // Type filter chips
+    document.querySelectorAll("#filterBar .chip:not(.chip-folder)").forEach(function(chip) {
+        chip.addEventListener("click", function() {
+            var filter = chip.dataset.filter;
+            if (!filter) return;
+            // Deactivate all type chips, activate this one
+            document.querySelectorAll("#filterBar .chip:not(.chip-folder)").forEach(function(c) {
+                c.classList.remove("active");
+            });
+            chip.classList.add("active");
+            STATE.currentFilter = filter;
+            applyFilters();
+        });
+    });
+
+    // Grid clicks
+    document.getElementById("grid").addEventListener("click", function(e) {
+        // If clicking on a rename input, let it handle itself
+        if (e.target.classList.contains("rename-input")) return;
+
+        // Dismiss any active rename input — force commit immediately
+        var activeRename = document.querySelector(".rename-input");
+        if (activeRename) {
+            // Trigger a synthetic Enter key to commit
+            var enterEvent = new KeyboardEvent("keydown", { key: "Enter", bubbles: true });
+            activeRename.dispatchEvent(enterEvent);
+        }
+
+        var card = e.target.closest(".card");
+        if (!card || card.classList.contains("card-up-level")) {
+            // Clicked blank space — deselect all
+            if (!e.shiftKey && !e.ctrlKey) {
+                STATE.selectedId = null;
+                STATE.selectedIds = [];
+                document.querySelectorAll(".card.selected, .card.multi-selected").forEach(function(c) {
+                    c.classList.remove("selected", "multi-selected");
+                });
+                document.getElementById("detailPanel").classList.remove("visible");
+            }
+            return;
+        }
+        var id = parseInt(card.dataset.id);
+        if (isNaN(id)) return;
+        selectItem(id, e);
+
+        // Double-click to open folder or viewer
+        // (handled via dblclick below)
+    });
+
+    document.getElementById("grid").addEventListener("dblclick", function(e) {
+        var card = e.target.closest(".card");
+        if (!card || card.classList.contains("card-up-level")) {
+            // Double-click blank space — open import dialog
+            doImport();
+            return;
+        }
+        var id = parseInt(card.dataset.id);
+        if (isNaN(id)) return;
+        var item = STATE.items.concat(STATE.folders).find(function(it) { return it.id === id; });
+        if (item && item.type === "folder") {
+            STATE.currentFolder = id;
+            buildFolderChips();
+            applyFilters();
+        } else if (item) {
+            jsx("pbOpenInViewer(" + id + ")", function(r) {
+                if (r) log("Opened: " + r.opened, false, true);
+            });
+        }
+    });
+
+    // Double-click on empty space below the grid
+    document.getElementById("gridWrap").addEventListener("dblclick", function(e) {
+        if (!e.target.closest(".card") && !e.target.closest("#grid")) {
+            doImport();
+        }
+    });
+
+    // Context menu — card right-click
+    document.getElementById("grid").addEventListener("contextmenu", function(e) {
+        e.preventDefault();
+        hideContextMenu();
+        hideBlankContextMenu();
+        var card = e.target.closest(".card");
+        if (!card || card.classList.contains("card-up-level")) {
+            // Blank area right-click — show blank context menu
+            showBlankContextMenu(e.clientX, e.clientY);
+            return;
+        }
+        var id = parseInt(card.dataset.id);
+        if (isNaN(id)) return;
+        selectItem(id, e);
+        showContextMenu(e.clientX, e.clientY, id);
+    });
+
+    // Also handle right-click on gridWrap (scrollbar area, empty space below cards)
+    document.getElementById("gridWrap").addEventListener("contextmenu", function(e) {
+        if (e.target.closest(".card") || e.target.closest("#grid")) return;
+        e.preventDefault();
+        hideContextMenu();
+        showBlankContextMenu(e.clientX, e.clientY);
+    });
+
+    document.getElementById("contextMenu").addEventListener("click", function(e) {
+        var item = e.target.closest(".ctx-item");
+        if (!item || item.classList.contains("disabled")) return;
+        var action = item.dataset.action;
+        if (action) handleContextAction(action);
+    });
+
+    // Close context menu on click outside
+    document.addEventListener("click", function(e) {
+        if (!e.target.closest("#contextMenu")) hideContextMenu();
+        if (!e.target.closest("#blankContextMenu")) hideBlankContextMenu();
+        if (!e.target.closest("#folderNavDropdown") && !e.target.closest("#folderNavBtn")) hideFolderNavDropdown();
+    });
+
+    // Blank context menu click handler
+    document.getElementById("blankContextMenu").addEventListener("click", function(e) {
+        var item = e.target.closest(".ctx-item");
+        if (!item) return;
+        var action = item.dataset.baction;
+        if (action) handleBlankContextAction(action);
+    });
+
+    // Folder navigator dropdown button
+    document.getElementById("folderNavBtn").addEventListener("click", function(e) {
+        e.stopPropagation();
+        var dd = document.getElementById("folderNavDropdown");
+        if (dd.classList.contains("visible")) {
+            hideFolderNavDropdown();
+        } else {
+            showFolderNavDropdown();
+        }
+    });
+
+    // Root chip — navigate back to root
+    document.getElementById("rootChip").addEventListener("click", function() {
+        STATE.currentFolder = null;
+        buildFolderChips();
+        applyFilters();
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener("keydown", function(e) {
+        // Skip if in input
+        if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+
+        if (e.key === "F2" && STATE.selectedId) {
+            e.preventDefault();
+            startRename(STATE.selectedId);
+        }
+        if (e.key === "Delete" && STATE.selectedId) {
+            e.preventDefault();
+            doDelete();
+        }
+        if (e.key === "F5") {
+            e.preventDefault();
+            doRefresh();
+        }
+        if (e.key === "a" && e.ctrlKey) {
+            e.preventDefault();
+            STATE.selectedIds = STATE.filteredItems.map(function(it) { return it.id; });
+            renderGrid();
+        }
+        if (e.key === "Escape") {
+            hideContextMenu();
+            hideBlankContextMenu();
+            hideFolderNavDropdown();
+            closeDialog();
+        }
+    });
+
+    // ── Project Settings Bar ──
+    function openProjectSettings() {
+        jsx("pbOpenProjectSettings()", function(r) {
+            if (r) setTimeout(function() { fetchProjectSettings(); silentRefresh(); }, 300);
+        });
+    }
+
+    var btnPS = document.getElementById("btnProjectSettings");
+    if (btnPS) btnPS.addEventListener("click", openProjectSettings);
+
+    // Clicking Color or Linear values opens Project Settings
+    var csWrap = document.getElementById("psColorSpaceWrap");
+    if (csWrap) csWrap.addEventListener("click", openProjectSettings);
+    var lnWrap = document.getElementById("psLinearWrap");
+    if (lnWrap) lnWrap.addEventListener("click", openProjectSettings);
+
+    var depthSel = document.getElementById("psBitDepth");
+    if (depthSel) {
+        depthSel.addEventListener("change", function(e) {
+            jsx('pbSetBitsPerChannel(' + e.target.value + ')', function(r) {
+                if (r) log("Bit depth: " + r.bitsPerChannel + " bpc", false, true);
+            });
+        });
+    }
+
+    // Bottom bar + Folder / + Comp buttons
+    var btnNF2 = document.getElementById("btnNewFolder2");
+    if (btnNF2) btnNF2.addEventListener("click", showNewFolderDialog);
+    var btnNC2 = document.getElementById("btnNewComp2");
+    if (btnNC2) btnNC2.addEventListener("click", showNewCompDialog);
+
+    // Settings button
+    document.getElementById("btnSettings").addEventListener("click", showSettingsDialog);
+
+    // ── Drag to timeline: when drag leaves the panel, add to active comp ──
+    document.addEventListener("dragend", function(e) {
+        if (STATE.dragIds && STATE.dragIds.length > 0 && !STATE.droppedInPanel) {
+            // Check if mouse ended outside the panel viewport
+            var outsidePanel = (
+                e.clientX <= 0 || e.clientY <= 0 ||
+                e.clientX >= window.innerWidth || e.clientY >= window.innerHeight
+            );
+            if (outsidePanel) {
+                var idsStr = STATE.dragIds.join(",");
+                jsx('pbAddItemsToCompAtTime("' + idsStr + '")', function(r) {
+                    if (r && r.added) {
+                        log("Added " + r.added.length + " item(s) to " + r.toComp, false, true);
+                    }
+                });
+            }
+        }
+        STATE.dragIds = null;
+        STATE.droppedInPanel = false;
+    });
+
+}
+
+// ─── Utilities ─────────────────────────────────────────────────────────────
+function showLoading(show) {
+    document.getElementById("loadingOverlay").classList.toggle("hidden", !show);
+}
+
+// ─── Footage/Comp Thumbnail Renderer ───────────────────────────────────────
+var thumbRenderQueue = [];
+var thumbRendering = false;
+var thumbRenderedIds = {}; // Track successfully rendered item IDs
+var thumbFailedIds = {};   // Track failed IDs with retry count
+var MAX_THUMB_RETRIES = 2;
+
+// Generate a short hash from project path to separate caches per project
+function getProjectThumbDir() {
+    var base = cs.getSystemPath(SystemPath.USER_DATA) + "/PROject_thumbs";
+    if (STATE.projectName) {
+        // Simple hash from project name to create per-project subfolder
+        var hash = 0;
+        var name = STATE.projectName;
+        for (var i = 0; i < name.length; i++) {
+            hash = ((hash << 5) - hash) + name.charCodeAt(i);
+            hash = hash & 0x7FFFFFFF; // keep positive
+        }
+        return base + "/" + hash.toString(36);
+    }
+    return base + "/unsaved";
+}
+
+function requestFootageThumbnail(imgEl, itemId) {
+    if (imgEl) imgEl.style.display = "none";
+    thumbRenderQueue.push({ itemId: itemId, imgEl: imgEl, isComp: false });
+    processThumbQueue();
+}
+
+function processThumbQueue() {
+    if (thumbRendering || thumbRenderQueue.length === 0) return;
+    if (!cs || !JSX_LOADED) return;
+
+    thumbRendering = true;
+    var job = thumbRenderQueue.shift();
+
+    // Check disk cache first — if file exists, use it without re-rendering
+    var tempDir = getProjectThumbDir();
+    var outPath = tempDir + "/thumb_" + job.itemId + ".png";
+    try {
+        var cepFs = (typeof cep_node !== 'undefined') ? cep_node.require('fs') :
+                    (typeof require !== 'undefined') ? require('fs') : null;
+        if (cepFs && cepFs.existsSync(outPath)) {
+            var stats = cepFs.statSync(outPath);
+            if (stats.size > 100) {
+                // Use cached file
+                var thumbUrl = "file:///" + outPath.replace(/\\/g, "/");
+                thumbRenderedIds[job.itemId] = thumbUrl;
+                var card = document.querySelector('.card[data-id="' + job.itemId + '"]');
+                if (card) {
+                    var thumb = card.querySelector(".card-thumb");
+                    var pending = thumb.querySelector(".thumb-pending");
+                    if (pending) pending.remove();
+                    var img = document.createElement("img");
+                    img.src = thumbUrl + "?t=" + Date.now();
+                    img.loading = "lazy";
+                    thumb.insertBefore(img, thumb.firstChild);
+                }
+                thumbRendering = false;
+                processThumbQueue();
+                return;
+            }
+        }
+    } catch(e) {}
+
+    // Ensure directory exists
+    try {
+        if (cepFs && !cepFs.existsSync(tempDir)) {
+            cepFs.mkdirSync(tempDir, { recursive: true });
+        }
+    } catch(e) {}
+
+    console.log("[PROject] Rendering thumbnail for item " + job.itemId + " (isComp: " + job.isComp + ")");
+
+    var escapedPath = outPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    var jsxCall = job.isComp
+        ? 'pbSaveCompThumbnail(' + job.itemId + ',"' + escapedPath + '",400)'
+        : 'pbSaveFootageThumbnail(' + job.itemId + ',"' + escapedPath + '")';
+
+    jsx(jsxCall, function(r, errMsg) {
+        thumbRendering = false;
+        if (r && r.thumbnail) {
+            console.log("[PROject] Thumbnail rendered: " + r.thumbnail);
+            var thumbUrl = "file:///" + r.thumbnail.replace(/\\/g, "/");
+            thumbRenderedIds[job.itemId] = thumbUrl;
+            var card = document.querySelector('.card[data-id="' + job.itemId + '"]');
+            if (card) {
+                var thumb = card.querySelector(".card-thumb");
+                var pending = thumb.querySelector(".thumb-pending");
+                if (pending) pending.remove();
+                var existingImg = thumb.querySelector("img");
+                if (existingImg) {
+                    existingImg.style.display = "";
+                    existingImg.src = thumbUrl + "?t=" + Date.now();
+                } else {
+                    var img = document.createElement("img");
+                    img.src = thumbUrl + "?t=" + Date.now();
+                    img.loading = "lazy";
+                    thumb.insertBefore(img, thumb.firstChild);
+                }
+            }
+        } else {
+            // Check if this is a permanent skip (empty comp, audio-only)
+            var isSkip = errMsg && errMsg.indexOf("skip:") === 0;
+            if (isSkip) {
+                // Permanently skip — mark as max retries so we never try again
+                thumbFailedIds[job.itemId] = MAX_THUMB_RETRIES;
+            } else {
+                // Track failure and schedule retry
+                thumbFailedIds[job.itemId] = (thumbFailedIds[job.itemId] || 0) + 1;
+                var retryNum = thumbFailedIds[job.itemId];
+                if (retryNum < MAX_THUMB_RETRIES) {
+                    console.log("[PROject] Thumbnail failed for item " + job.itemId + ", will retry (" + retryNum + "/" + MAX_THUMB_RETRIES + ")");
+                    setTimeout(function() {
+                        thumbRenderQueue.push({ itemId: job.itemId, imgEl: null, isComp: job.isComp });
+                        processThumbQueue();
+                    }, 3000);
+                } else {
+                    console.warn("[PROject] Thumbnail permanently failed for item " + job.itemId);
+                }
+            }
+        }
+        processThumbQueue();
+    });
+}
+
+function renderPendingThumbnails() {
+    var pendingEls = document.querySelectorAll(".thumb-pending");
+    var queued = 0;
+    pendingEls.forEach(function(el) {
+        var itemId = parseInt(el.dataset.itemId);
+        var isComp = el.dataset.comp === "1";
+        if (isNaN(itemId)) return;
+
+        // Check settings — skip if thumbnail rendering is disabled for this type
+        if (isComp && !SETTINGS.renderCompThumbs) return;
+        if (!isComp && !SETTINGS.renderExrThumbs) return;
+
+        // If already rendered this session, use the cached file
+        if (thumbRenderedIds[itemId]) {
+            var card = el.closest(".card");
+            if (card) {
+                var thumb = card.querySelector(".card-thumb");
+                var img = document.createElement("img");
+                img.src = thumbRenderedIds[itemId] + "?t=" + Date.now();
+                img.loading = "lazy";
+                thumb.insertBefore(img, thumb.firstChild);
+                el.remove();
+            }
+            return;
+        }
+
+        // Skip if exceeded retries
+        if (thumbFailedIds[itemId] >= MAX_THUMB_RETRIES) return;
+
+        // Skip if already in queue
+        var alreadyQueued = thumbRenderQueue.some(function(q) { return q.itemId === itemId; });
+        if (alreadyQueued) return;
+
+        thumbRenderQueue.push({ itemId: itemId, imgEl: null, isComp: isComp });
+        queued++;
+    });
+    if (queued > 0) {
+        console.log("[PROject] Queued " + queued + " thumbnails to render");
+    }
+    processThumbQueue();
+}
+
+// ─── Rubber Band Selection ─────────────────────────────────────────────────
+(function() {
+    var rect = document.getElementById("selectionRect");
+    var gridWrap = null;
+    var startX = 0, startY = 0;
+    var active = false;
+    var movedEnough = false;
+    var priorIds = []; // IDs selected before this rubber band started
+
+    document.addEventListener("DOMContentLoaded", function() {
+        gridWrap = document.getElementById("gridWrap");
+
+        gridWrap.addEventListener("mousedown", function(e) {
+            if (e.button !== 0) return;
+            if (e.target.closest("input") || e.target.closest("select") || e.target.closest("button")) return;
+
+            // Dismiss any active rename input
+            var activeRename = document.querySelector(".rename-input");
+            if (activeRename) {
+                var enterEvent = new KeyboardEvent("keydown", { key: "Enter", bubbles: true });
+                activeRename.dispatchEvent(enterEvent);
+            }
+
+            var onCard = e.target.closest(".card");
+
+            // Plain click on a card — let the normal click handler deal with it
+            if (onCard && !e.shiftKey) return;
+
+            // Shift+click on a card — start rubber band additive from here
+            // Click on blank — start rubber band (clear or keep based on modifier)
+
+            active = true;
+            movedEnough = false;
+            startX = e.clientX;
+            startY = e.clientY;
+
+            rect.style.left = startX + "px";
+            rect.style.top = startY + "px";
+            rect.style.width = "0px";
+            rect.style.height = "0px";
+
+            if (e.shiftKey || e.ctrlKey) {
+                // Additive: keep current selection
+                priorIds = STATE.selectedIds.slice();
+            } else {
+                // Fresh: clear
+                priorIds = [];
+                STATE.selectedId = null;
+                STATE.selectedIds = [];
+                document.querySelectorAll(".card.selected, .card.multi-selected").forEach(function(c) {
+                    c.classList.remove("selected", "multi-selected");
+                });
+                document.getElementById("detailPanel").classList.remove("visible");
+            }
+
+            e.preventDefault();
+        });
+
+        document.addEventListener("mousemove", function(e) {
+            if (!active) return;
+
+            var dx = e.clientX - startX;
+            var dy = e.clientY - startY;
+
+            if (!movedEnough && (Math.abs(dx) > 5 || Math.abs(dy) > 5)) {
+                movedEnough = true;
+                rect.classList.add("visible");
+            }
+
+            if (!movedEnough) return;
+
+            var x = Math.min(startX, e.clientX);
+            var y = Math.min(startY, e.clientY);
+            var w = Math.abs(dx);
+            var h = Math.abs(dy);
+
+            rect.style.left = x + "px";
+            rect.style.top = y + "px";
+            rect.style.width = w + "px";
+            rect.style.height = h + "px";
+
+            // Hit-test cards against the rectangle
+            var selRect = { left: x, top: y, right: x + w, bottom: y + h };
+            var bandIds = [];
+
+            document.querySelectorAll("#grid .card:not(.card-up-level)").forEach(function(card) {
+                var cr = card.getBoundingClientRect();
+                var overlap = !(cr.right < selRect.left || cr.left > selRect.right ||
+                                cr.bottom < selRect.top || cr.top > selRect.bottom);
+                if (overlap) {
+                    var id = parseInt(card.dataset.id);
+                    if (!isNaN(id)) bandIds.push(id);
+                }
+            });
+
+            // Merge with prior selection (for shift+drag)
+            var merged = priorIds.slice();
+            bandIds.forEach(function(id) {
+                if (merged.indexOf(id) === -1) merged.push(id);
+            });
+
+            STATE.selectedIds = merged;
+            if (merged.length > 0) STATE.selectedId = merged[0];
+
+            // Update visual selection
+            document.querySelectorAll(".card").forEach(function(card) {
+                var cid = parseInt(card.dataset.id);
+                card.classList.toggle("selected", cid === STATE.selectedId);
+                card.classList.toggle("multi-selected", STATE.selectedIds.indexOf(cid) !== -1 && cid !== STATE.selectedId);
+            });
+        });
+
+        document.addEventListener("mouseup", function(e) {
+            if (!active) return;
+            active = false;
+            rect.classList.remove("visible");
+
+            if (STATE.selectedIds.length > 0) {
+                updateDetailPanel(STATE.selectedId);
+            }
+        });
+    });
+})();
+
+// ─── Demo Data (for testing outside AE) ────────────────────────────────────
+// ─── Settings System ───────────────────────────────────────────────────────
+var SETTINGS = {
+    folderPresets: [],
+    defaultImportPath: "",
+    useLastImportPath: true,
+    renderCompThumbs: false,   // Render comp thumbnails on scene open (slow)
+    renderExrThumbs: false     // Render EXR/sequence thumbnails on scene open (slow)
+};
+
+function getSettingsPath() {
+    if (!cs) return "";
+    return cs.getSystemPath(SystemPath.USER_DATA) + "/PROject_settings.json";
+}
+
+function loadSettings() {
+    try {
+        var path = getSettingsPath();
+        if (!path) return;
+        var cepFs = (typeof cep_node !== 'undefined') ? cep_node.require('fs') :
+                    (typeof require !== 'undefined') ? require('fs') : null;
+        if (!cepFs) return;
+        if (cepFs.existsSync(path)) {
+            var data = cepFs.readFileSync(path, 'utf8');
+            var parsed = JSON.parse(data);
+            if (parsed.folderPresets) SETTINGS.folderPresets = parsed.folderPresets;
+            if (parsed.defaultImportPath !== undefined) SETTINGS.defaultImportPath = parsed.defaultImportPath;
+            if (parsed.useLastImportPath !== undefined) SETTINGS.useLastImportPath = parsed.useLastImportPath;
+            if (parsed.renderCompThumbs !== undefined) SETTINGS.renderCompThumbs = parsed.renderCompThumbs;
+            if (parsed.renderExrThumbs !== undefined) SETTINGS.renderExrThumbs = parsed.renderExrThumbs;
+            console.log("[PROject] Settings loaded: " + SETTINGS.folderPresets.length + " presets, compThumbs=" + SETTINGS.renderCompThumbs + ", exrThumbs=" + SETTINGS.renderExrThumbs);
+        }
+    } catch(e) {
+        console.log("[PROject] Could not load settings: " + e.message);
+    }
+}
+
+function saveSettings() {
+    try {
+        var path = getSettingsPath();
+        if (!path) return;
+        var cepFs = (typeof cep_node !== 'undefined') ? cep_node.require('fs') :
+                    (typeof require !== 'undefined') ? require('fs') : null;
+        if (!cepFs) return;
+        cepFs.writeFileSync(path, JSON.stringify(SETTINGS, null, 2), 'utf8');
+        console.log("[PROject] Settings saved");
+    } catch(e) {
+        console.log("[PROject] Could not save settings: " + e.message);
+    }
+}
+
+function applyFolderPreset(preset) {
+    if (!preset) return;
+    var structure = preset.structure || preset.folders || [];
+    // structure can be: [{name:"Foo", children:[{name:"Bar", children:[]}]}] or ["Foo","Bar"]
+    var jsxCmd = 'pbCreateFolderTree(\'' + JSON.stringify(structure).replace(/'/g, "\\'") + '\')';
+    jsx(jsxCmd, function(r) {
+        if (r) log("Applied preset: " + preset.name, false, true);
+        doRefresh();
+    });
+}
+
+function showSettingsDialog() {
+    var container = document.getElementById("dialogContainer");
+    var presetsHTML = "";
+    SETTINGS.folderPresets.forEach(function(p, i) {
+        var folderList = (p.structure || p.folders || []);
+        var displayFolders = Array.isArray(folderList) ? folderList.map(function(f) {
+            return typeof f === "string" ? f : f.name + (f.children && f.children.length ? " (+" + f.children.length + ")" : "");
+        }).join(", ") : "";
+        presetsHTML += '<div class="settings-preset-row" data-idx="' + i + '">' +
+            '<span class="sp-name">' + escHtml(p.name) + '</span>' +
+            '<span class="sp-folders">' + escHtml(displayFolders) + '</span>' +
+            '<span class="sp-actions">' +
+            (p.isDefault ? '<span class="sp-default-badge">DEFAULT</span>' : '<button class="sp-btn" data-act="setDefault" data-idx="' + i + '">Set Default</button>') +
+            '<button class="sp-btn" data-act="apply" data-idx="' + i + '">Apply</button>' +
+            '<button class="sp-btn sp-danger" data-act="delete" data-idx="' + i + '">✕</button>' +
+            '</span></div>';
+    });
+
+    var html = '<div class="dialog-overlay" id="dialogOverlay">' +
+        '<div class="dialog" style="width:520px">' +
+        '<h3>PROject Settings</h3>' +
+
+        '<label>Folder Structure Presets</label>' +
+        '<div class="settings-presets-list">' + (presetsHTML || '<div style="color:#555;padding:8px">No presets saved</div>') + '</div>' +
+
+        '<div style="display:flex;gap:6px;margin:8px 0;align-items:center">' +
+        '<input id="settNewPresetName" type="text" placeholder="Preset name" style="flex:1;margin:0">' +
+        '<button class="primary" id="settSaveCurrent" style="padding:4px 12px;white-space:nowrap">Save Current Structure</button>' +
+        '</div>' +
+
+        '<div class="settings-sep"></div>' +
+
+        '<label>Default Import Path</label>' +
+        '<input id="settImportPath" type="text" value="' + escAttr(SETTINGS.defaultImportPath) + '" placeholder="C:\\path\\to\\imports" style="margin-bottom:6px">' +
+
+        '<div class="settings-checkbox">' +
+        '<input type="checkbox" id="settUseLastPath"' + (SETTINGS.useLastImportPath ? ' checked' : '') + '>' +
+        '<span>Override with last used import path</span>' +
+        '</div>' +
+
+        '<div class="settings-sep"></div>' +
+
+        '<label>Thumbnail Rendering</label>' +
+        '<div style="color:#888;font-size:9px;margin-bottom:6px">May significantly increase load times for large projects.</div>' +
+
+        '<div class="settings-checkbox">' +
+        '<input type="checkbox" id="settRenderCompThumbs"' + (SETTINGS.renderCompThumbs ? ' checked' : '') + '>' +
+        '<span><b>Compositions</b> — render comp thumbnails on project open</span>' +
+        '</div>' +
+        '<div class="settings-checkbox">' +
+        '<input type="checkbox" id="settRenderExrThumbs"' + (SETTINGS.renderExrThumbs ? ' checked' : '') + '>' +
+        '<span><b>EXR / Image Sequences</b> — render footage thumbnails on project open</span>' +
+        '</div>' +
+
+        '<div style="margin-top:6px">' +
+        '<button id="settClearCache" style="font-size:10px;padding:3px 10px">Clear Thumbnail Cache</button>' +
+        '</div>' +
+
+        '<div class="dialog-buttons" style="margin-top:16px">' +
+        '<button onclick="closeDialog()">Close</button>' +
+        '<button class="primary" id="settSave">Save Settings</button>' +
+        '</div></div></div>';
+
+    container.innerHTML = html;
+
+    // Save current folder structure as preset
+    document.getElementById("settSaveCurrent").addEventListener("click", function() {
+        var name = document.getElementById("settNewPresetName").value.trim();
+        if (!name) { log("Enter a preset name", true); return; }
+
+        // Capture the current folder structure from STATE
+        jsx("pbGetFolderStructure()", function(tree) {
+            if (!tree) { log("Could not read folder structure", true); return; }
+            SETTINGS.folderPresets.push({ name: name, structure: tree, isDefault: false });
+            saveSettings();
+            log("Saved preset: " + name, false, true);
+            showSettingsDialog(); // refresh dialog
+        });
+    });
+
+    // Save settings
+    document.getElementById("settSave").addEventListener("click", function() {
+        SETTINGS.defaultImportPath = document.getElementById("settImportPath").value.trim();
+        SETTINGS.useLastImportPath = document.getElementById("settUseLastPath").checked;
+        SETTINGS.renderCompThumbs = document.getElementById("settRenderCompThumbs").checked;
+        SETTINGS.renderExrThumbs = document.getElementById("settRenderExrThumbs").checked;
+        saveSettings();
+        log("Settings saved", false, true);
+        closeDialog();
+    });
+
+    // Clear thumbnail cache
+    document.getElementById("settClearCache").addEventListener("click", function() {
+        try {
+            var baseDir = cs.getSystemPath(SystemPath.USER_DATA) + "/PROject_thumbs";
+            var cepFs = (typeof cep_node !== 'undefined') ? cep_node.require('fs') :
+                        (typeof require !== 'undefined') ? require('fs') : null;
+            if (!cepFs) { log("Filesystem not available", true); return; }
+
+            var count = 0;
+            // Recursively delete all files in the thumbs directory
+            function clearDir(dir) {
+                if (!cepFs.existsSync(dir)) return;
+                var entries = cepFs.readdirSync(dir);
+                entries.forEach(function(f) {
+                    var fp = dir + "/" + f;
+                    try {
+                        var st = cepFs.statSync(fp);
+                        if (st.isDirectory()) {
+                            clearDir(fp);
+                            cepFs.rmdirSync(fp);
+                        } else {
+                            cepFs.unlinkSync(fp);
+                            count++;
+                        }
+                    } catch(e) {}
+                });
+            }
+            clearDir(baseDir);
+
+            // Clear session tracking
+            thumbRenderedIds = {};
+            thumbFailedIds = {};
+            thumbRenderQueue = [];
+            log("Cleared " + count + " cached thumbnails", false, true);
+        } catch(e) {
+            log("Error clearing cache: " + e.message, true);
+        }
+    });
+
+    // Preset action buttons
+    container.addEventListener("click", function(e) {
+        var btn = e.target.closest(".sp-btn");
+        if (!btn) return;
+        var act = btn.dataset.act;
+        var idx = parseInt(btn.dataset.idx);
+        if (isNaN(idx)) return;
+
+        if (act === "setDefault") {
+            SETTINGS.folderPresets.forEach(function(p) { p.isDefault = false; });
+            SETTINGS.folderPresets[idx].isDefault = true;
+            saveSettings();
+            showSettingsDialog();
+        } else if (act === "apply") {
+            applyFolderPreset(SETTINGS.folderPresets[idx]);
+            closeDialog();
+        } else if (act === "delete") {
+            SETTINGS.folderPresets.splice(idx, 1);
+            saveSettings();
+            showSettingsDialog();
+        }
+    });
+}
+
+// Apply default preset when project has no items (only once per project)
+function checkAndApplyDefaultPreset() {
+    if (STATE.defaultPresetApplied) return;
+    if (STATE.items.length === 0 && STATE.folders.length === 0) {
+        var defaultPreset = SETTINGS.folderPresets.find(function(p) { return p.isDefault; });
+        if (defaultPreset) {
+            STATE.defaultPresetApplied = true;
+            log("Applying default preset: " + defaultPreset.name);
+            applyFolderPreset(defaultPreset);
+        }
+    }
+}
+
+// Set default import path in AE
+function applyImportPath() {
+    if (SETTINGS.useLastImportPath || !SETTINGS.defaultImportPath) return;
+    jsx('pbSetDefaultImportFolder("' + SETTINGS.defaultImportPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '")', function() {});
+}
+
+function loadDemoData() {
+    STATE.items = [
+        { id: 1, name: "hero_shot_01.mp4", type: "video", label: 1, parentId: 10, width: 1920, height: 1080, frameRate: 29.97, duration: 6, durationStr: "6.00s", file: "" },
+        { id: 2, name: "bg_datacenter.jpg", type: "image", label: 0, parentId: 10, width: 4096, height: 2160, file: "" },
+        { id: 3, name: "ES_Andromeda.wav", type: "audio", label: 0, parentId: 0, duration: 219, durationStr: "3:39" },
+        { id: 4, name: "Main Comp", type: "comp", label: 14, parentId: 0, width: 1920, height: 1080, frameRate: 29.97, duration: 30, durationStr: "30.00s", numLayers: 12 },
+        { id: 5, name: "White Solid", type: "solid", label: 0, parentId: 11, solidColor: [255,255,255] },
+        { id: 6, name: "hf_20260319_210859.mp4", type: "video", label: 8, parentId: 10, width: 1280, height: 720, frameRate: 24, duration: 8, durationStr: "8.00s", file: "" },
+        { id: 7, name: "hf_20260319_204005.jpg", type: "image", label: 0, parentId: 10, width: 1024, height: 1024, file: "" },
+        { id: 8, name: "ES_Coral Spectrum.wav", type: "audio", label: 0, parentId: 0, duration: 255, durationStr: "4:15" },
+        { id: 9, name: "Precomp - Titles", type: "comp", label: 13, parentId: 0, width: 1920, height: 1080, frameRate: 29.97, duration: 10, durationStr: "10.00s", numLayers: 5 },
+    ];
+    STATE.folders = [
+        { id: 10, name: "Footage", type: "folder", parentId: 0, numItems: 5 },
+        { id: 11, name: "Solids", type: "folder", parentId: 0, numItems: 1 },
+    ];
+    updateCounts();
+    buildFolderChips();
+    applyFilters();
+    log("Demo mode — " + STATE.items.length + " items loaded");
+}
+
+</script>
+
+<!-- CEP bridge is inlined in <head> -->
+
+</body>
+</html>
