@@ -392,6 +392,10 @@ body {
     transition: border-color 80ms;
     background: var(--bg-card);
     -webkit-user-drag: element;
+    /* Skip layout/paint for offscreen cards — big win on large projects.
+       Intrinsic size approximates a card: 16/9 thumb + name row. */
+    content-visibility: auto;
+    contain-intrinsic-size: var(--thumb-size) calc(var(--thumb-size) * 0.5625 + 26px);
 }
 .card:hover { border-color: #3a3a3a; }
 .card.selected {
@@ -1622,8 +1626,8 @@ function applyFilters() {
     STATE.filteredItems = list;
     renderGrid();
     updateStatsBar();
-    // Render thumbnails for non-web formats (EXR, DPX, etc.)
-    renderPendingThumbnails();
+    // Comp/EXR thumbnails are queued lazily by the media observer as cards
+    // scroll into view (see queueThumbForCard)
 }
 
 function getSortFn(sortBy) {
@@ -1663,6 +1667,7 @@ function getSortFn(sortBy) {
 function renderGrid() {
     var grid = document.getElementById("grid");
     var empty = document.getElementById("emptyState");
+    if (mediaObserver) mediaObserver.disconnect();
     grid.innerHTML = "";
 
     // Up-level card when inside a folder
@@ -1740,67 +1745,13 @@ function renderGrid() {
             })(card);
         }
 
-        // Audio waveform rendering + hover playback
+        // Audio hover playback (waveform decode is deferred until the card
+        // scrolls into view — see loadCardMedia/renderWaveform)
         if (item.type === "audio") {
             (function(card) {
                 var canvas = card.querySelector(".audio-waveform");
                 var audioEl = card.querySelector(".audio-hover");
                 if (!canvas || !audioEl) return;
-
-                var src = canvas.dataset.src;
-
-                // Render waveform from audio file using Web Audio API
-                try {
-                    var audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                    fetch(src)
-                        .then(function(resp) { return resp.arrayBuffer(); })
-                        .then(function(buf) { return audioCtx.decodeAudioData(buf); })
-                        .then(function(decoded) {
-                            var raw = decoded.getChannelData(0);
-                            var w = canvas.offsetWidth || 160;
-                            var h = canvas.offsetHeight || 90;
-                            canvas.width = w;
-                            canvas.height = h;
-                            var ctx = canvas.getContext("2d");
-
-                            // Sample down to canvas width
-                            var step = Math.floor(raw.length / w);
-                            ctx.fillStyle = "#1a1a1a";
-                            ctx.fillRect(0, 0, w, h);
-                            ctx.strokeStyle = "#4a9eed";
-                            ctx.lineWidth = 1;
-                            ctx.beginPath();
-                            var mid = h / 2;
-                            for (var x = 0; x < w; x++) {
-                                var idx = x * step;
-                                var min = 0, max = 0;
-                                for (var j = 0; j < step && (idx + j) < raw.length; j++) {
-                                    var val = raw[idx + j];
-                                    if (val < min) min = val;
-                                    if (val > max) max = val;
-                                }
-                                ctx.moveTo(x, mid + min * mid);
-                                ctx.lineTo(x, mid + max * mid);
-                            }
-                            ctx.stroke();
-                            audioCtx.close();
-                        })
-                        .catch(function() {
-                            // Fallback: draw a placeholder bar pattern
-                            var w = canvas.offsetWidth || 160;
-                            var h = canvas.offsetHeight || 90;
-                            canvas.width = w;
-                            canvas.height = h;
-                            var ctx = canvas.getContext("2d");
-                            ctx.fillStyle = "#1a1a1a";
-                            ctx.fillRect(0, 0, w, h);
-                            ctx.fillStyle = "#333";
-                            for (var x = 0; x < w; x += 3) {
-                                var bh = Math.random() * h * 0.4 + h * 0.1;
-                                ctx.fillRect(x, (h - bh) / 2, 2, bh);
-                            }
-                        });
-                } catch(ex) {}
 
                 // Hover playback with 1s delay, stop on click/drag
                 var thumbArea = card.querySelector(".card-thumb");
@@ -1951,7 +1902,153 @@ function renderGrid() {
         })(card, item.id);
 
         grid.appendChild(card);
+        ensureMediaObserver().observe(card);
     });
+}
+
+// ─── Lazy media loading ────────────────────────────────────────────────────
+// One shared IntersectionObserver drives all heavy per-card work: image/video
+// src attachment, audio waveform decoding, and comp/EXR thumbnail render
+// requests. Nothing loads until a card is near the viewport, and video
+// decoders are released when cards scroll far away.
+var mediaObserver = null;
+
+function ensureMediaObserver() {
+    if (mediaObserver) return mediaObserver;
+    mediaObserver = new IntersectionObserver(function(entries) {
+        entries.forEach(function(entry) {
+            if (entry.isIntersecting) {
+                loadCardMedia(entry.target);
+            } else {
+                unloadCardMedia(entry.target);
+            }
+        });
+    }, {
+        root: document.getElementById("gridWrap"),
+        rootMargin: "400px 0px",
+        threshold: 0
+    });
+    return mediaObserver;
+}
+
+function loadCardMedia(card) {
+    // Attach deferred img/video sources
+    var lazyEls = card.querySelectorAll("[data-lazy-src]");
+    for (var i = 0; i < lazyEls.length; i++) {
+        var el = lazyEls[i];
+        if (!el.getAttribute("src")) {
+            el.src = el.dataset.lazySrc;
+        }
+    }
+    // Decode audio waveform (cached across re-renders)
+    var canvas = card.querySelector(".audio-waveform");
+    if (canvas) renderWaveform(canvas);
+    // Queue comp/EXR thumbnail render
+    queueThumbForCard(card);
+}
+
+function unloadCardMedia(card) {
+    // Release video decoders for cards far offscreen; data-lazy-src remains
+    // so the observer reloads them when they scroll back into view.
+    var vids = card.querySelectorAll("video[data-lazy-src]");
+    for (var i = 0; i < vids.length; i++) {
+        var vid = vids[i];
+        if (vid.getAttribute("src")) {
+            try {
+                vid.removeAttribute("src");
+                vid.load();
+            } catch (ex) {}
+        }
+    }
+}
+
+// ─── Audio waveform rendering (deferred + cached) ──────────────────────────
+// Decoding a whole audio file just to draw a 160px waveform is expensive, so
+// the result is cached as a data URL keyed by file path. Re-renders of the
+// grid repaint from cache instead of re-fetching and re-decoding.
+var waveformCache = {}; // src → dataURL, or "placeholder" for failed decodes
+
+function drawWaveformPlaceholder(canvas) {
+    var w = canvas.offsetWidth || 160;
+    var h = canvas.offsetHeight || 90;
+    canvas.width = w;
+    canvas.height = h;
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#1a1a1a";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#333";
+    for (var x = 0; x < w; x += 3) {
+        var bh = Math.random() * h * 0.4 + h * 0.1;
+        ctx.fillRect(x, (h - bh) / 2, 2, bh);
+    }
+}
+
+function renderWaveform(canvas) {
+    if (canvas.dataset.waveDone) return;
+    canvas.dataset.waveDone = "1";
+    var src = canvas.dataset.src;
+    if (!src) return;
+
+    var cached = waveformCache[src];
+    if (cached === "placeholder") {
+        drawWaveformPlaceholder(canvas);
+        return;
+    }
+    if (cached) {
+        var img = new Image();
+        img.onload = function() {
+            canvas.width = img.width;
+            canvas.height = img.height;
+            canvas.getContext("2d").drawImage(img, 0, 0);
+        };
+        img.src = cached;
+        return;
+    }
+
+    try {
+        var audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        fetch(src)
+            .then(function(resp) { return resp.arrayBuffer(); })
+            .then(function(buf) { return audioCtx.decodeAudioData(buf); })
+            .then(function(decoded) {
+                var raw = decoded.getChannelData(0);
+                var w = canvas.offsetWidth || 160;
+                var h = canvas.offsetHeight || 90;
+                canvas.width = w;
+                canvas.height = h;
+                var ctx = canvas.getContext("2d");
+
+                // Sample down to canvas width
+                var step = Math.floor(raw.length / w);
+                ctx.fillStyle = "#1a1a1a";
+                ctx.fillRect(0, 0, w, h);
+                ctx.strokeStyle = "#4a9eed";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                var mid = h / 2;
+                for (var x = 0; x < w; x++) {
+                    var idx = x * step;
+                    var min = 0, max = 0;
+                    for (var j = 0; j < step && (idx + j) < raw.length; j++) {
+                        var val = raw[idx + j];
+                        if (val < min) min = val;
+                        if (val > max) max = val;
+                    }
+                    ctx.moveTo(x, mid + min * mid);
+                    ctx.lineTo(x, mid + max * mid);
+                }
+                ctx.stroke();
+                audioCtx.close();
+                try { waveformCache[src] = canvas.toDataURL("image/png"); } catch (ex) {}
+            })
+            .catch(function() {
+                waveformCache[src] = "placeholder";
+                drawWaveformPlaceholder(canvas);
+                try { audioCtx.close(); } catch (ex) {}
+            });
+    } catch (ex) {
+        drawWaveformPlaceholder(canvas);
+    }
 }
 
 // Handle drops on the grid background (outside of any card) — for reorder to root
@@ -2045,9 +2142,9 @@ function buildCardHTML(item) {
             if (preview && preview.file) {
                 var previewSrc = "file:///" + escAttr(preview.file.replace(/\\/g, "/"));
                 if (preview.type === "image") {
-                    thumbHTML += '<div class="folder-preview-thumb"><img src="' + previewSrc + '" loading="lazy" onerror="this.parentElement.style.display=\'none\'"></div>';
+                    thumbHTML += '<div class="folder-preview-thumb"><img data-lazy-src="' + previewSrc + '" loading="lazy" decoding="async" onerror="this.parentElement.style.display=\'none\'"></div>';
                 } else {
-                    thumbHTML += '<div class="folder-preview-thumb"><video src="' + previewSrc + '" muted preload="metadata"></video></div>';
+                    thumbHTML += '<div class="folder-preview-thumb"><video data-lazy-src="' + previewSrc + '" muted preload="metadata"></video></div>';
                 }
             }
 
@@ -2066,7 +2163,7 @@ function buildCardHTML(item) {
                     thumbHTML = '<div class="thumb-pending" data-item-id="' + item.id + '">' +
                         '<span style="color:#555;font-size:10px">' + (ext || "IMG") + '</span></div>';
                 } else {
-                    thumbHTML = '<img src="file:///' + escAttr(item.file.replace(/\\/g, "/")) + '" loading="lazy" ' +
+                    thumbHTML = '<img data-lazy-src="file:///' + escAttr(item.file.replace(/\\/g, "/")) + '" loading="lazy" decoding="async" ' +
                         'onerror="requestFootageThumbnail(this,' + item.id + ')">';
                 }
             }
@@ -2084,7 +2181,7 @@ function buildCardHTML(item) {
                     thumbHTML = '<div class="thumb-pending" data-item-id="' + item.id + '">' +
                         '<span style="color:#555;font-size:10px">' + (ext || "SEQ") + '</span></div>';
                 } else {
-                    thumbHTML = '<video src="file:///' + escAttr(item.file.replace(/\\/g, "/")) + '" muted preload="auto"></video>';
+                    thumbHTML = '<video data-lazy-src="file:///' + escAttr(item.file.replace(/\\/g, "/")) + '" muted preload="metadata"></video>';
                 }
             }
             badge = '<span class="card-badge badge-video">' + (ext || "VID") + '</span>';
@@ -3259,6 +3356,56 @@ function requestFootageThumbnail(imgEl, itemId) {
     processThumbQueue();
 }
 
+// Insert an already-rendered (this session) thumbnail into a card.
+// Uses the stored URL verbatim so Chromium serves the decoded image from its
+// memory cache instead of re-decoding the PNG on every grid rebuild.
+function applyRenderedThumb(card, itemId) {
+    var thumb = card.querySelector(".card-thumb");
+    if (!thumb) return;
+    var pending = thumb.querySelector(".thumb-pending");
+    if (pending) pending.remove();
+    var existingImg = thumb.querySelector("img");
+    if (existingImg) {
+        existingImg.style.display = "";
+        existingImg.src = thumbRenderedIds[itemId];
+    } else {
+        var img = document.createElement("img");
+        img.src = thumbRenderedIds[itemId];
+        img.loading = "lazy";
+        img.decoding = "async";
+        thumb.insertBefore(img, thumb.firstChild);
+    }
+}
+
+// Called by the media observer when a card with a pending thumbnail becomes
+// visible — only visible cards ever enter the render queue, so AE is never
+// asked to render thumbnails the user can't see.
+function queueThumbForCard(card) {
+    var pending = card.querySelector(".thumb-pending");
+    if (!pending) return;
+    var itemId = parseInt(pending.dataset.itemId);
+    var isComp = pending.dataset.comp === "1";
+    if (isNaN(itemId)) return;
+
+    // Respect settings toggles
+    if (isComp && !SETTINGS.renderCompThumbs) return;
+    if (!isComp && !SETTINGS.renderExrThumbs) return;
+
+    // Already rendered this session — reuse without touching AE
+    if (thumbRenderedIds[itemId]) {
+        applyRenderedThumb(card, itemId);
+        return;
+    }
+
+    // Skip permanent failures and duplicates
+    if (thumbFailedIds[itemId] >= MAX_THUMB_RETRIES) return;
+    var alreadyQueued = thumbRenderQueue.some(function(q) { return q.itemId === itemId; });
+    if (alreadyQueued) return;
+
+    thumbRenderQueue.push({ itemId: itemId, imgEl: null, isComp: isComp });
+    processThumbQueue();
+}
+
 function processThumbQueue() {
     if (thumbRendering || thumbRenderQueue.length === 0) return;
     if (!cs || !JSX_LOADED) return;
@@ -3275,21 +3422,15 @@ function processThumbQueue() {
         if (cepFs && cepFs.existsSync(outPath)) {
             var stats = cepFs.statSync(outPath);
             if (stats.size > 100) {
-                // Use cached file
-                var thumbUrl = "file:///" + outPath.replace(/\\/g, "/");
-                thumbRenderedIds[job.itemId] = thumbUrl;
+                // Use cached file — stable URL, no cache-buster needed for a
+                // file that hasn't been re-rendered this session
+                thumbRenderedIds[job.itemId] = "file:///" + outPath.replace(/\\/g, "/");
                 var card = document.querySelector('.card[data-id="' + job.itemId + '"]');
-                if (card) {
-                    var thumb = card.querySelector(".card-thumb");
-                    var pending = thumb.querySelector(".thumb-pending");
-                    if (pending) pending.remove();
-                    var img = document.createElement("img");
-                    img.src = thumbUrl + "?t=" + Date.now();
-                    img.loading = "lazy";
-                    thumb.insertBefore(img, thumb.firstChild);
-                }
+                if (card) applyRenderedThumb(card, job.itemId);
                 thumbRendering = false;
-                processThumbQueue();
+                // Yield to the event loop between cache hits so a burst of
+                // them can't lock up the panel in one long frame
+                setTimeout(processThumbQueue, 0);
                 return;
             }
         }
@@ -3313,24 +3454,12 @@ function processThumbQueue() {
         thumbRendering = false;
         if (r && r.thumbnail) {
             console.log("[PROject] Thumbnail rendered: " + r.thumbnail);
-            var thumbUrl = "file:///" + r.thumbnail.replace(/\\/g, "/");
+            // Freshly rendered — bust the cache once, then reuse this exact
+            // URL for the rest of the session
+            var thumbUrl = "file:///" + r.thumbnail.replace(/\\/g, "/") + "?t=" + Date.now();
             thumbRenderedIds[job.itemId] = thumbUrl;
             var card = document.querySelector('.card[data-id="' + job.itemId + '"]');
-            if (card) {
-                var thumb = card.querySelector(".card-thumb");
-                var pending = thumb.querySelector(".thumb-pending");
-                if (pending) pending.remove();
-                var existingImg = thumb.querySelector("img");
-                if (existingImg) {
-                    existingImg.style.display = "";
-                    existingImg.src = thumbUrl + "?t=" + Date.now();
-                } else {
-                    var img = document.createElement("img");
-                    img.src = thumbUrl + "?t=" + Date.now();
-                    img.loading = "lazy";
-                    thumb.insertBefore(img, thumb.firstChild);
-                }
-            }
+            if (card) applyRenderedThumb(card, job.itemId);
         } else {
             // Check if this is a permanent skip (empty comp, audio-only)
             var isSkip = errMsg && errMsg.indexOf("skip:") === 0;
@@ -3352,50 +3481,10 @@ function processThumbQueue() {
                 }
             }
         }
-        processThumbQueue();
+        // Small gap between AE renders so the host app gets breathing room
+        // between evalScript calls
+        setTimeout(processThumbQueue, 50);
     });
-}
-
-function renderPendingThumbnails() {
-    var pendingEls = document.querySelectorAll(".thumb-pending");
-    var queued = 0;
-    pendingEls.forEach(function(el) {
-        var itemId = parseInt(el.dataset.itemId);
-        var isComp = el.dataset.comp === "1";
-        if (isNaN(itemId)) return;
-
-        // Check settings — skip if thumbnail rendering is disabled for this type
-        if (isComp && !SETTINGS.renderCompThumbs) return;
-        if (!isComp && !SETTINGS.renderExrThumbs) return;
-
-        // If already rendered this session, use the cached file
-        if (thumbRenderedIds[itemId]) {
-            var card = el.closest(".card");
-            if (card) {
-                var thumb = card.querySelector(".card-thumb");
-                var img = document.createElement("img");
-                img.src = thumbRenderedIds[itemId] + "?t=" + Date.now();
-                img.loading = "lazy";
-                thumb.insertBefore(img, thumb.firstChild);
-                el.remove();
-            }
-            return;
-        }
-
-        // Skip if exceeded retries
-        if (thumbFailedIds[itemId] >= MAX_THUMB_RETRIES) return;
-
-        // Skip if already in queue
-        var alreadyQueued = thumbRenderQueue.some(function(q) { return q.itemId === itemId; });
-        if (alreadyQueued) return;
-
-        thumbRenderQueue.push({ itemId: itemId, imgEl: null, isComp: isComp });
-        queued++;
-    });
-    if (queued > 0) {
-        console.log("[PROject] Queued " + queued + " thumbnails to render");
-    }
-    processThumbQueue();
 }
 
 // ─── Rubber Band Selection ─────────────────────────────────────────────────
@@ -3673,6 +3762,8 @@ function showSettingsDialog() {
         saveSettings();
         log("Settings saved", false, true);
         closeDialog();
+        // Rebuild the grid so newly enabled thumbnail types start rendering
+        applyFilters();
     });
 
     // Clear thumbnail cache

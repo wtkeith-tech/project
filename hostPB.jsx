@@ -606,7 +606,22 @@ function pbNewSolid() {
 }
 
 // ─── Comp Thumbnail via saveFrameToPng ─────────────────────────────────────
+// Poll for the output file in short steps instead of a fixed $.sleep(1000).
+// saveFrameToPng usually finishes fast, so this cuts ~1s of frozen AE UI per
+// thumbnail; the ceiling only applies to renders that are genuinely slow.
+function _pbWaitForFile(outFile, maxMs) {
+    if (outFile.exists) return true;
+    var waited = 0;
+    while (waited < maxMs) {
+        $.sleep(50);
+        waited += 50;
+        if (outFile.exists) return true;
+    }
+    return false;
+}
+
 function pbSaveCompThumbnail(compId, outputPath, thumbWidth) {
+    var origBpc, origLinear, tempComp = null;
     try {
         var it = _getItemById(compId);
         if (!it || !(it instanceof CompItem)) return _err("Not a comp: " + compId);
@@ -623,23 +638,39 @@ function pbSaveCompThumbnail(compId, outputPath, thumbWidth) {
         }
         if (!hasVisual) return _err("skip:audio-only");
 
-        var origBpc = app.project.bitsPerChannel;
-        var origLinear = app.project.linearBlending;
+        origBpc = app.project.bitsPerChannel;
+        origLinear = app.project.linearBlending;
         app.project.bitsPerChannel = 8;
         app.project.linearBlending = false;
+
+        // Render downscaled: nest the comp in a small temp comp so the PNG
+        // comes out at thumbnail size instead of full comp resolution.
+        // A 4K comp writes a ~400px PNG instead of a 4K one — much faster to
+        // encode, write, and decode panel-side.
+        var tw = thumbWidth || 400;
+        var renderTarget = it;
+        if (it.width > tw) {
+            var scale = (tw / it.width) * 100;
+            var th = Math.max(4, Math.round(it.height * tw / it.width));
+            var fps = it.frameRate > 0 ? it.frameRate : 29.97;
+            tempComp = app.project.items.addComp("__pb_thumb__", tw, th, it.pixelAspect || 1, Math.max(it.duration, 1 / fps), fps);
+            var lay2 = tempComp.layers.add(it);
+            lay2.transform.scale.setValue([scale, scale]);
+            renderTarget = tempComp;
+        }
 
         var outFile = new File(outputPath);
         if (outFile.exists) outFile.remove();
 
-        // Try multiple render times with increasing sleep
+        // Try multiple render times until one produces a file
         var times = [it.duration * 0.1, 0, it.duration * 0.5, 1.0];
         for (var t = 0; t < times.length; t++) {
             var rt = Math.max(0, Math.min(times[t], it.duration));
-            it.saveFrameToPng(rt, outFile);
-            $.sleep(1000);
-            if (outFile.exists) break;
+            renderTarget.saveFrameToPng(rt, outFile);
+            if (_pbWaitForFile(outFile, 1200)) break;
         }
 
+        if (tempComp) { tempComp.remove(); tempComp = null; }
         app.project.bitsPerChannel = origBpc;
         app.project.linearBlending = origLinear;
 
@@ -648,6 +679,7 @@ function pbSaveCompThumbnail(compId, outputPath, thumbWidth) {
         }
         return _err("Comp thumb fail: " + it.name + " dur=" + it.duration + " layers=" + it.numLayers);
     } catch (ex) {
+        try { if (tempComp) tempComp.remove(); } catch(e1) {}
         try { app.project.bitsPerChannel = origBpc; } catch(e2) {}
         try { app.project.linearBlending = origLinear; } catch(e3) {}
         return _err("pbSaveCompThumbnail: " + ex.toString());
@@ -691,13 +723,12 @@ function pbSaveFootageThumbnail(itemId, outputPath) {
         var outFile = new File(outputPath);
         if (outFile.exists) outFile.remove();
 
-        // Try multiple times with increasing sleep
+        // Try multiple render times until one produces a file
         var times = [dur * 0.1, 0, dur * 0.5];
         for (var t = 0; t < times.length; t++) {
             var rt = Math.max(0, Math.min(times[t], dur - (1.0 / fps)));
             tempComp.saveFrameToPng(rt, outFile);
-            $.sleep(1000);
-            if (outFile.exists) break;
+            if (_pbWaitForFile(outFile, 1200)) break;
         }
 
         tempComp.remove();
