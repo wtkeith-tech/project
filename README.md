@@ -35,6 +35,18 @@ The final path should look like:
 C:\Users\<YourUsername>\AppData\Roaming\Adobe\CEP\extensions\PROject\
 ```
 
+The folder structure inside `PROject` must look like this — AE will silently ignore the extension if `manifest.xml` is not inside a `CSXS` subfolder:
+```
+PROject\
+├── CSXS\
+│   └── manifest.xml
+├── index.html
+├── hostPB.jsx
+└── ...
+```
+
+> **Important:** if you have any older copies or prototypes of this panel in the `extensions` folder (under any name), delete them first. A stale extension can load in place of the current one and make it look like your changes disappeared.
+
 ### Step 3: Restart After Effects
 
 Close After Effects completely and reopen it. PROject will appear under **Window → Extensions → PROject**.
@@ -64,6 +76,8 @@ Copy the entire `PROject` folder to:
 ```
 
 The Library folder is hidden by default. In Finder, hold the **Option** key and click **Go** in the menu bar — "Library" will appear in the dropdown. Navigate to `Application Support → Adobe → CEP → extensions` and paste the `PROject` folder there.
+
+The folder structure inside `PROject` must match the layout shown in the Windows instructions above (`manifest.xml` inside a `CSXS` subfolder), and any older copies of the panel should be removed from `extensions` first.
 
 ### Step 3: Restart After Effects
 
@@ -207,7 +221,10 @@ Close After Effects completely and reopen it. PROject will appear under **Window
 ## Troubleshooting
 
 **Panel doesn't appear in Window → Extensions:**
-Make sure the registry key (Windows) or defaults command (Mac) was run correctly, and that After Effects was fully restarted afterward.
+Make sure the registry key (Windows) or defaults command (Mac) was run correctly, and that After Effects was fully restarted afterward. Also verify `manifest.xml` is at `PROject/CSXS/manifest.xml` — AE silently ignores extensions with the manifest at the folder root.
+
+**An old version of the panel loads (wrong name or outdated look):**
+Another copy of the extension is installed. Check the `extensions` folder for older versions or prototypes of this panel (they may be under a different folder name), delete everything except the current `PROject` folder, and restart After Effects.
 
 **Panel shows "Running outside After Effects":**
 The extension files may be in the wrong location. Verify the folder structure is `extensions/PROject/index.html` (not `extensions/PROject/PROject/index.html`).
